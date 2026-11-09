@@ -141,6 +141,12 @@ seeds 5814, 5815 and 5816. The baselines are seed 5814.
 | 4PL with all metadata, Steven's formula (`4pl_full`) | 0.160 ± 0.003 | 0.327 ± 0.010 |
 | 4PL with all metadata, ordered so c ≤ d (`4pl_ordered_full`) | 0.156 ± 0.005 | 0.325 ± 0.011 |
 
+![Final 2PL vs ordered 4PL](reports/proposed_4pl_20261108/final_2pl_vs_4pl.png)
+
+The figure follows the checkpoint report's Figure 2 conventions. Whiskers show the SD across
+3 seeds for held-out items and across the 5 held-out benchmarks for unseen benchmarks. Rebuild
+it with `python reports/proposed_4pl_20261108/build_figure.py`.
+
 The two 4PL rows keep everything from `2pl_full` (inputs, BCE, settings, splits, seeds) and change
 only the output formula to c + (d − c)·σ(a(θ − b)) with c = 0.3·σ(·):
 
