@@ -19,7 +19,7 @@ from sklearn.metrics import roc_auc_score
 
 from feature_transfer import load_features
 from holdout_training import score
-from models.proposed_irt import (A1_SUBJECT_FIELDS, ALL_SUBJECT_FIELDS, MODEL_VERSION,
+from models.proposed_irt import (A1_SUBJECT_FIELDS, ALL_SUBJECT_FIELDS, MODEL_VERSIONS,
                                  CategoricalEncoder, ProposedIRT, TokenEncoder)
 from models.text_chunking import TEXT_ENCODING
 from runtime import allocated_bytes, clear_cache, seed_device
@@ -34,6 +34,7 @@ class Recipe:
     hidden: int = 64
     dropout: float = 0.
     objective: str = "bce"
+    head: str = "2pl"
 
 
 # One change at a time from the A1-field 2PL control.
@@ -42,6 +43,13 @@ RECIPES = [
     Recipe("2pl_all_subject_fields", ALL_SUBJECT_FIELDS),
     Recipe("2pl_item_features", item_features=True),
     Recipe("2pl_full", ALL_SUBJECT_FIELDS, item_features=True),
+]
+
+# Same inputs/settings as 2pl_full; only the output formula changes. Not run by
+# default: select with run_proposed_irt.py --recipes 4pl_full 4pl_ordered_full.
+EXTRA_RECIPES = [
+    Recipe("4pl_full", ALL_SUBJECT_FIELDS, item_features=True, head="4pl"),
+    Recipe("4pl_ordered_full", ALL_SUBJECT_FIELDS, item_features=True, head="4pl_ordered"),
 ]
 
 DEFAULT_SETTINGS = dict(seed=5814, epochs=100, batch_size=512,
@@ -121,15 +129,19 @@ def make_data(frame, vectors, subject_encoder, token_encoder, recipe, device):
                 labels=as_t(frame.response.to_numpy(dtype=np.float32)))
 
 
+def batch_inputs(data, index):
+    return data["subjects"][data["s_idx"][index]], data["items"][data["i_idx"][index]]
+
+
 def batch_logits(model, data, index):
-    return model.logits(data["subjects"][data["s_idx"][index]], data["items"][data["i_idx"][index]])
+    return model.logits(*batch_inputs(data, index))
 
 
 def predict(model, data):
     model.eval()
     n = len(data["labels"])
     with torch.inference_mode():
-        out = [torch.sigmoid(batch_logits(model, data, torch.arange(i, min(i+4096, n), device=data["labels"].device))).cpu().numpy()
+        out = [model(*batch_inputs(data, torch.arange(i, min(i+4096, n), device=data["labels"].device))).cpu().numpy()
                for i in range(0, n, 4096)]
     return np.concatenate(out) if out else np.empty(0, dtype=np.float32)
 
@@ -162,18 +174,21 @@ def metrics(frame, p):
 
 def load_checkpoint(path, device="cpu"):
     checkpoint = torch.load(path, map_location=device, weights_only=True)
-    if checkpoint.get("model_version") != MODEL_VERSION:
-        raise ValueError("This loader accepts only proposed_2pl_scalar_v1 checkpoints.")
+    if checkpoint.get("model_version") not in MODEL_VERSIONS.values():
+        raise ValueError("This loader accepts only proposed 2PL/4PL scalar-ability checkpoints.")
+    # Checkpoints saved before the 4PL option have no "head" key and are 2PL.
     recipe = Recipe(**{**checkpoint["recipe"], "fields": tuple(checkpoint["recipe"]["fields"])})
+    if MODEL_VERSIONS[recipe.head] != checkpoint["model_version"]:
+        raise ValueError("Checkpoint version does not match its recipe head.")
     subject = CategoricalEncoder(checkpoint["subject_categories"])
     tokens = TokenEncoder(checkpoint["item_vocabulary"]) if recipe.item_features else None
-    model = ProposedIRT(subject.dimensions, checkpoint["item_dim"], recipe.hidden, recipe.dropout).to(device)
+    model = ProposedIRT(subject.dimensions, checkpoint["item_dim"], recipe.hidden, recipe.dropout, recipe.head).to(device)
     model.load_state_dict(checkpoint["state_dict"])
     return model.eval(), subject, tokens, recipe, checkpoint
 
 
 def export_parameters(model, subject_encoder, token_encoder, recipe, frame, vectors, directory, device):
-    """Ability per full subject record and (b, a) per item; these reconstruct predictions."""
+    """Ability per full subject record and (b, a[, c, d]) per item; these reconstruct predictions."""
     model.eval()
     subjects = frame[list(ALL_SUBJECT_FIELDS)].drop_duplicates().copy()
     with torch.inference_mode():
@@ -183,9 +198,15 @@ def export_parameters(model, subject_encoder, token_encoder, recipe, frame, vect
     items = frame.drop_duplicates("item_id")
     data = make_data(items, vectors, subject_encoder, token_encoder, recipe, device)
     with torch.inference_mode():
-        b, a = model.item_parameters(data["items"][data["i_idx"]])
-    table = pd.DataFrame(dict(item_id=items.item_id.to_numpy(), b=b.cpu().numpy(), a=a.cpu().numpy()))
+        params = model.item_parameters(data["items"][data["i_idx"]])
+    table = pd.DataFrame(dict(item_id=items.item_id.to_numpy()))
+    for field, values in zip(("b", "a", "c", "d"), params):
+        table[field] = values.cpu().numpy()
     assert (table.a > 0).all()
+    if recipe.head != "2pl":
+        assert ((table.c >= 0) & (table.c <= .3) & (table.d >= 0) & (table.d <= 1)).all()
+        if recipe.head == "4pl_ordered":
+            assert (table.d >= table.c).all()
     table.to_csv(directory / "item_parameters.csv", index=False)
 
 
@@ -247,7 +268,7 @@ def run_fold(split, vectors, directory, settings, recipe, name, device="cpu", sc
     data = make_data(train, vectors, subject_encoder, token_encoder, recipe, device)
     val = make_data(validation, vectors, subject_encoder, token_encoder, recipe, device)
     item_dim = data["items"].shape[1]
-    model = ProposedIRT(subject_encoder.dimensions, item_dim, recipe.hidden, recipe.dropout).to(device)
+    model = ProposedIRT(subject_encoder.dimensions, item_dim, recipe.hidden, recipe.dropout, recipe.head).to(device)
     devices = sorted({str(p.device) for p in model.parameters()} | {str(t.device) for t in (*data.values(), *val.values())})
     if any(torch.device(d).type != torch.device(device).type for d in devices):
         raise RuntimeError("Parameters/tensors are not on the requested device.")
@@ -260,10 +281,13 @@ def run_fold(split, vectors, directory, settings, recipe, name, device="cpu", sc
         model.train()
         for index in torch.randperm(len(train), device=device).split(settings["batch_size"]):
             optimizer.zero_grad()
-            z = batch_logits(model, data, index)
             if recipe.objective != "bce":
                 raise ValueError("This variant trains with BCE only.")
-            loss = F.binary_cross_entropy_with_logits(z, data["labels"][index])
+            if recipe.head == "2pl":
+                loss = F.binary_cross_entropy_with_logits(batch_logits(model, data, index), data["labels"][index])
+            else:  # A 4PL output is a bounded probability, not a plain logit.
+                p = model(*batch_inputs(data, index)).clamp(1e-7, 1 - 1e-7)
+                loss = F.binary_cross_entropy(p, data["labels"][index])
             loss.backward()
             optimizer.step()
         tr, va = score(train, predict(model, data)), score(validation, predict(model, val))
@@ -283,7 +307,7 @@ def run_fold(split, vectors, directory, settings, recipe, name, device="cpu", sc
         if stale >= settings["patience"]:
             break
     model.load_state_dict(state)
-    torch.save(dict(model_version=MODEL_VERSION, recipe=asdict(recipe),
+    torch.save(dict(model_version=MODEL_VERSIONS[recipe.head], recipe=asdict(recipe),
                     subject_categories=subject_encoder.categories,
                     item_vocabulary=token_encoder.vocabulary if token_encoder else [],
                     item_dim=item_dim, state_dict=state, text_encoding=TEXT_ENCODING,
@@ -293,13 +317,14 @@ def run_fold(split, vectors, directory, settings, recipe, name, device="cpu", sc
     visible = split if score_outer else {k: v for k, v in split.items() if k != "heldout"}
     result = evaluate_fold(model, subject_encoder, token_encoder, recipe, visible, vectors, directory, name, best_epoch, device)
     (directory / "settings.json").write_text(json.dumps(dict(
-        **settings, recipe=asdict(recipe), model_version=MODEL_VERSION,
+        **settings, recipe=asdict(recipe), model_version=MODEL_VERSIONS[recipe.head],
         subject_dimensions=subject_encoder.dimensions, item_dim=item_dim,
         item_vocabulary_size=token_encoder.dimensions if token_encoder else 0,
         training_device=str(next(model.parameters()).device), training_tensor_devices=devices,
         accelerator_allocated_bytes_before_training=allocated, best_epoch=best_epoch, epochs_run=len(history),
         checkpoint_selection="internal validation equal subject-ID/benchmark-pair Brier",
-        objective="BCE with logits (row-weighted)", outer_scored=score_outer, seconds=time.monotonic()-started,
+        objective=("BCE with logits (row-weighted)" if recipe.head == "2pl"
+                   else "BCE on clamped 4PL probabilities (row-weighted)"), outer_scored=score_outer, seconds=time.monotonic()-started,
         metadata_policy="Train-only categories/vocabulary; missing -> empty string; unknown -> zeros; no IDs or outcomes as features.",
     ), indent=2))
     del model, data, val

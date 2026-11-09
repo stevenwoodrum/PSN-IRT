@@ -134,6 +134,64 @@ class ProposedIRTTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_checkpoint(bad)
 
+    def test_4pl_head_matches_stevens_decoding_and_ordered_head_keeps_c_le_d(self):
+        torch.manual_seed(0)
+        theta = torch.linspace(-6, 6, 25)
+        for head in ("4pl", "4pl_ordered"):
+            model = ProposedIRT(2, 4, head=head).eval()
+            self.assertEqual(model.item_param_head[-1].out_features, 4)
+            with torch.no_grad():
+                model.item_param_head[-1].weight.zero_()
+                for raw in ((0., 0., 0., -3.), (1., 2., 3., -5.), (-1., -2., -1., 4.)):
+                    model.item_param_head[-1].bias.copy_(torch.tensor(raw))
+                    b, a, c, d = model.item_parameters(torch.zeros(1, 4))
+                    z = torch.tensor(raw)
+                    torch.testing.assert_close(c, .3 * torch.sigmoid(z[2:3]))
+                    expected_d = (torch.sigmoid(z[3:4]) if head == "4pl"
+                                  else c + (1 - c) * torch.sigmoid(z[3:4]))
+                    torch.testing.assert_close(d, expected_d)
+                    p = model.probability(theta, b, a, c, d)
+                    torch.testing.assert_close(p, c + (d - c) * torch.sigmoid(a * (theta - b)))
+                    self.assertTrue(((p >= 0) & (p <= 1)).all())
+                    if head == "4pl_ordered":
+                        self.assertTrue((c <= d).all() and (p.diff() >= 0).all())
+            with self.assertRaises(ValueError):
+                model.logits(torch.zeros(1, 2), torch.zeros(1, 4))
+        with self.assertRaises(ValueError):
+            ProposedIRT(2, 4, head="3pl")
+
+    def test_4pl_training_reload_export_and_old_2pl_checkpoint_compatibility(self):
+        frame = toy_frame()
+        split = dict(train=frame.iloc[:8], validation=frame.iloc[8:12], heldout=frame.iloc[12:], purged=frame.iloc[:0])
+        vectors = {item: np.array([1, .5, 0, .2], dtype=np.float32) * (int(item[1:]) % 3) for item in frame.item_id}
+        settings = {**DEFAULT_SETTINGS, "epochs": 2, "batch_size": 4}
+        with TemporaryDirectory() as temporary:
+            for head in ("4pl", "4pl_ordered"):
+                recipe = Recipe(head, ALL_SUBJECT_FIELDS, item_features=True, head=head)
+                root = Path(temporary) / head
+                run_fold(split, vectors, root, settings, recipe, "test", device="cpu", score_outer=True)
+                model, subject, tokens, saved_recipe, checkpoint = load_checkpoint(root / "best_model.pt")
+                self.assertEqual(saved_recipe.head, head)
+                saved = pd.read_csv(root / "predictions.csv", keep_default_na=False, dtype={f: str for f in ALL_SUBJECT_FIELDS})
+                abilities = pd.read_csv(root / "subject_abilities.csv", keep_default_na=False, dtype=str)
+                abilities["ability"] = abilities.ability.astype(float)
+                params = pd.read_csv(root / "item_parameters.csv", keep_default_na=False).set_index("item_id")
+                joined = saved.merge(abilities, on=list(ALL_SUBJECT_FIELDS), validate="many_to_one")
+                b, a, c, d = (params.loc[joined.item_id, f].to_numpy() for f in ("b", "a", "c", "d"))
+                expected = c + (d - c) / (1 + np.exp(-a * (joined.ability.to_numpy() - b)))
+                np.testing.assert_allclose(joined.probability, expected, atol=1e-6)
+            # A checkpoint written before the head option existed still loads as 2PL.
+            two = Path(temporary) / "2pl"
+            run_fold(split, vectors, two, settings, Recipe("old", ALL_SUBJECT_FIELDS, item_features=True), "test", device="cpu")
+            old = torch.load(two / "best_model.pt", weights_only=True)
+            old["recipe"].pop("head")
+            torch.save(old, two / "legacy_format.pt")
+            self.assertEqual(load_checkpoint(two / "legacy_format.pt")[3].head, "2pl")
+            mismatched = dict(old, model_version="proposed_4pl_scalar_v1")
+            torch.save(mismatched, two / "mismatch.pt")
+            with self.assertRaises(ValueError):
+                load_checkpoint(two / "mismatch.pt")
+
 
 if __name__ == "__main__":
     unittest.main()

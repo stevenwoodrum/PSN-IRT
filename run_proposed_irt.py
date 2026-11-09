@@ -23,8 +23,8 @@ import pandas as pd
 import torch
 
 from full_data_training import recorded_split, sha
-from models.proposed_irt import MODEL_VERSION
-from proposed_training import (DEFAULT_SETTINGS, RECIPES, evaluate_fold, load_checkpoint,
+from models.proposed_irt import MODEL_VERSIONS
+from proposed_training import (DEFAULT_SETTINGS, EXTRA_RECIPES, RECIPES, evaluate_fold, load_checkpoint,
                                load_proposed_features, run_fold)
 from run_feature_transfer import BASELINE_MANIFEST, ENCODER, RAW, ROOT, STUDY
 from runtime import clear_cache, select_device
@@ -55,7 +55,9 @@ def run_suite(run_name, settings=None, recipe_names=None, device="auto"):
     torch.set_num_threads(2)
     device = select_device(device)
     settings = {**DEFAULT_SETTINGS, **(settings or {})}
-    recipes = [r for r in RECIPES if recipe_names is None or r.name in recipe_names]
+    # Default: the four 2PL ablations. --recipes may also name the 4PL variants.
+    recipes = (RECIPES if recipe_names is None else
+               [r for r in RECIPES + EXTRA_RECIPES if r.name in recipe_names])
     if not recipes or (recipe_names and set(recipe_names) != {r.name for r in recipes}):
         raise ValueError("Unknown/empty recipe selection.")
     if Path(run_name).name != run_name:
@@ -72,7 +74,7 @@ def run_suite(run_name, settings=None, recipe_names=None, device="auto"):
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / name, destination)
         source_hashes[name] = sha(destination)
-    manifest = dict(model_version=MODEL_VERSION, started_utc=datetime.now(timezone.utc).isoformat(),
+    manifest = dict(model_version=sorted({MODEL_VERSIONS[r.head] for r in recipes}), started_utc=datetime.now(timezone.utc).isoformat(),
                     data_audit=audit, source_sha256=source_hashes,
                     source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                     settings=settings, recipes=[asdict(r) for r in recipes],
@@ -81,7 +83,9 @@ def run_suite(run_name, settings=None, recipe_names=None, device="auto"):
                     baseline_manifest_sha256=sha(BASELINE_MANIFEST),
                     recorded_splits=json.loads((STUDY / "prepared.json").read_text())["splits"],
                     device=device,
-                    model="P = sigmoid(a_i (theta_s - b_i)); scalar theta; a = softplus + 0.1; no c/d; BCE.",
+                    model=("Scalar theta. 2PL: sigmoid(a(theta - b)). 4PL: c + (d - c) sigmoid(a(theta - b)), "
+                           "c = 0.3 sigmoid, d = sigmoid (Steven) or c + (1 - c) sigmoid (ordered). "
+                           "a = softplus + 0.1. BCE."),
                     selection="Choose recipe by fixed item internal-validation equal-pair Brier before scoring any outer tests.",
                     benchmark_policy="All four recipes fitted on every benchmark holdout; checkpoints selected internally.",
                     limitations="Previously observed outer tests are repeated evaluation sets; not fresh confirmation. No hosted submission.")

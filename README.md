@@ -138,6 +138,16 @@ seeds 5814, 5815 and 5816. The baselines are seed 5814.
 | + 5 extra subject fields | 0.186 ± 0.003 | 0.344 ± 0.025 |
 | + `item_features` (no extra subject fields) | 0.164 ± 0.002 | 0.339 ± 0.004 |
 | **2PL with all metadata (`2pl_full`)** | **0.152 ± 0.001** | 0.340 ± 0.025 |
+| 4PL with all metadata, Steven's formula (`4pl_full`) | 0.160 ± 0.003 | 0.327 ± 0.010 |
+| 4PL with all metadata, ordered so c ≤ d (`4pl_ordered_full`) | 0.156 ± 0.005 | 0.325 ± 0.011 |
+
+The two 4PL rows keep everything from `2pl_full` (inputs, BCE, settings, splits, seeds) and change
+only the output formula to c + (d − c)·σ(a(θ − b)) with c = 0.3·σ(·):
+
+- **`4pl_full`:** `d = σ(·)`, exactly as in Steven's model. In every seed it learned some items
+  with d < c (12–558 items, all in the Multi-SWE-bench holdout), so their curves fall as ability
+  rises.
+- **`4pl_ordered_full`:** `d = c + (1 − c)·σ(·)`, so c ≤ d always holds.
 
 In short:
 
@@ -145,18 +155,25 @@ In short:
   benchmark-held-out average was 0.340 vs 0.303.
 - **Where the gain comes from:** the added metadata, mainly `item_features`, plus the full subject
   fields in combination. The 2PL/BCE change alone (first 2PL row) did not help.
+- **2PL vs 4PL with the same inputs:** the 2PL is better on new items (0.152 vs 0.156–0.160) and
+  on internal validation (0.167 vs 0.172–0.174). The 4PL is better on held-out benchmarks
+  (0.325–0.327 vs 0.340), but those differences sit inside the 2PL's large seed spread (± 0.025)
+  and are still far worse than constant 0.5, Approach 1 (0.303) and Steven's original (0.308).
+  The ordered 4PL beats Steven's exact formula on both, consistent with the d < c curves hurting.
 - **Unseen benchmarks are not solved:** every model is still worse than constant 0.5 there.
-- **Selection:** internal validation chose `2pl_full` for every seed before any outer test was scored.
+- **Selection:** internal validation chose `2pl_full` among the 2PL recipes for every seed before
+  any outer test was scored. In the separate 4PL runs it chose `4pl_ordered_full` each time. On
+  validation, `2pl_full` remains the best of all six.
 
 Caveats:
 
 - Outer test sets were examined in earlier work, so this is not a fresh test.
 - Approach 1 never received these inputs, so this is not an architecture-only comparison.
-- The 4PL has not been tested with the full inputs.
-- The best epoch was 1–2 throughout.
+- The best epoch was 1–2 throughout (up to 4 for `4pl_full`).
 
 Compact tables, the figure and audit summaries are in
-[reports/proposed_2pl_20261107/](reports/proposed_2pl_20261107/).
+[reports/proposed_2pl_20261107/](reports/proposed_2pl_20261107/). The 2PL-vs-4PL tables are in
+[reports/proposed_4pl_20261108/](reports/proposed_4pl_20261108/).
 
 ### Reproduce
 
@@ -170,7 +187,17 @@ for seed in 5814 5815 5816; do
 done
 ```
 
-Audit each run. The audit re-joins every feature from the raw parquet files, checks split
+The two 4PL variants are not in the default run. Select them by name; this is 12 fits, about
+3 minutes per seed:
+
+```bash
+for seed in 5814 5815 5816; do
+  python run_proposed_irt.py --run-name proposed_4pl_seed$seed --seed $seed \
+    --recipes 4pl_full 4pl_ordered_full
+done
+```
+
+Audit each run (the same command works for the 4PL runs). The audit re-joins every feature from the raw parquet files, checks split
 membership, reproduces the checkpoint predictions and recomputes the scores:
 
 ```bash

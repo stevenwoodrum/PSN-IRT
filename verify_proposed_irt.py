@@ -120,6 +120,17 @@ def verify(root, device="auto", prediction_tolerance=1e-6):
         assert len(joined) == len(saved)
         b, a = params.loc[joined.item_id, "b"].to_numpy(), params.loc[joined.item_id, "a"].to_numpy()
         reconstructed = 1 / (1 + np.exp(np.clip(-a * (joined.ability.to_numpy() - b), -700, 700)))
+        ordering_violations = 0
+        if recipe.head == "2pl":
+            assert not {"c", "d"} & set(params.columns)
+        else:
+            assert ((params.c >= 0) & (params.c <= .3) & (params.d >= 0) & (params.d <= 1)).all()
+            # Steven's decoding allows d < c (curve falls with ability); count, don't fail.
+            ordering_violations = int((params.d < params.c).sum())
+            if recipe.head == "4pl_ordered":
+                assert ordering_violations == 0
+            c, d = params.loc[joined.item_id, "c"].to_numpy(), params.loc[joined.item_id, "d"].to_numpy()
+            reconstructed = c + (d - c) * reconstructed
         export_error = float(np.max(abs(reconstructed - joined.probability.to_numpy())))
         assert export_error < 1e-6, (directory, export_error)
         max_export = max(max_export, export_error)
@@ -154,6 +165,7 @@ def verify(root, device="auto", prediction_tolerance=1e-6):
             if file.is_file():
                 hashes[str(file.relative_to(root))] = sha(file)
         checks.append(dict(recipe=recipe_name, experiment=experiment, rows=len(saved), best_epoch=best,
+                           head=recipe.head, item_d_below_c=ordering_violations,
                            max_prediction_error=error, max_export_error=export_error,
                            training_device=training_device, audit_device=str(next(model.parameters()).device)))
         print(f"Verified {recipe_name}/{experiment}", flush=True)
