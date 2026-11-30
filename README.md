@@ -7,6 +7,9 @@ has the method, results, limitations and the commands to recreate it; summary ta
 [reports/best_method/](reports/best_method/). The original 229,143-row workflows below are
 unchanged.
 
+**Approach 3:** [CAVIA_4PL.md](CAVIA_4PL.md) describes the ordered-4PL CAVIA model with test-time
+adaptation, its results and limits, and how to recreate it.
+
 This branch extends Steven's Semantic IRT with chunked text embeddings, the full
 **229,143-response** cohort and grouped item/benchmark holdouts. It contains:
 
