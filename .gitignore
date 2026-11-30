@@ -7,9 +7,12 @@ opencompass/
 __pycache__/
 samples_chunked.json
 results/chunked/
+results/expanded/
 submission_chunked.zip
 benchmark_results/
 .ipynb_checkpoints/
 PSN_IRT_HANDOFF.md
+HILLCLIMB_HANDOFF.md
 .venv/
 .local-data/
+tmp/

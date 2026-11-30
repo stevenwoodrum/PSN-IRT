@@ -1,0 +1,209 @@
+{
+  "inspected_utc": "2026-11-14T06:51:22.549998+00:00",
+  "repository": "aims-foundations/measurement-db",
+  "revision": "2129b56400c08cff167262d5b653ffc6665a0f56",
+  "inventory_url": "https://docs.google.com/spreadsheets/d/1T69QyIZJRWX3d-Tmuh_lcFwtpqv9ytcLxfLWKn6gopI/edit",
+  "inventory_sha256": "882809d047c6337e265e59d14250cefd1fc0300e5a8e9f7c04bfda05c960cd5a",
+  "candidates": [
+    {
+      "dataset": "liveaopsbench",
+      "inventory_slug": "liveaopsbench",
+      "subjects": 13,
+      "items": 5323,
+      "recorded_responses": 69264,
+      "binary_labeled_responses": 69264,
+      "ungraded_responses": 0,
+      "observed_success_rate": 0.3083997458997459,
+      "named_subjects": 13,
+      "distinct_normalized_names": 12,
+      "names_shared_with_old_cohort": 4,
+      "missing_release_dates": 0,
+      "blank_item_content": 0,
+      "exact_prompt_overlap": {
+        "multi_swebench": 0,
+        "matharena": 0,
+        "mmdocrag": 0,
+        "swe_rebench": 0,
+        "real_webagents": 0,
+        "researchcodebench": 0
+      },
+      "whitespace_normalized_prompt_overlap": {
+        "multi_swebench": 0,
+        "matharena": 0,
+        "mmdocrag": 0,
+        "swe_rebench": 0,
+        "real_webagents": 0,
+        "researchcodebench": 0
+      },
+      "response_type": "binary",
+      "license": "Task dataset: Apache-2.0 (author HF card); website result/source release: CC-BY-SA-4.0; evaluator code: Apache-2.0. Original notices are captured.",
+      "source_url": "https://github.com/LiveMathBench/LiveMathBench.github.io"
+    },
+    {
+      "dataset": "swebench_live",
+      "inventory_slug": "swe_bench_live",
+      "subjects": 65,
+      "items": 2202,
+      "recorded_responses": 14613,
+      "binary_labeled_responses": 8656,
+      "ungraded_responses": 5957,
+      "observed_success_rate": 0.48879390018484287,
+      "named_subjects": 61,
+      "distinct_normalized_names": 20,
+      "names_shared_with_old_cohort": 13,
+      "missing_release_dates": 4,
+      "blank_item_content": 0,
+      "exact_prompt_overlap": {
+        "multi_swebench": 0,
+        "matharena": 0,
+        "mmdocrag": 0,
+        "swe_rebench": 0,
+        "real_webagents": 0,
+        "researchcodebench": 0
+      },
+      "whitespace_normalized_prompt_overlap": {
+        "multi_swebench": 0,
+        "matharena": 0,
+        "mmdocrag": 0,
+        "swe_rebench": 91,
+        "real_webagents": 0,
+        "researchcodebench": 0
+      },
+      "response_type": "binary",
+      "license": "MIT for the official task datasets and evaluation harness; no explicit license is present in the captured community submission repository.",
+      "source_url": "https://github.com/SWE-bench-Live/submission"
+    },
+    {
+      "dataset": "tau2_bench",
+      "inventory_slug": "tau2_bench",
+      "subjects": 31,
+      "items": 2388,
+      "recorded_responses": 23342,
+      "binary_labeled_responses": 23210,
+      "ungraded_responses": 132,
+      "observed_success_rate": 0.7511417492460146,
+      "named_subjects": 28,
+      "distinct_normalized_names": 12,
+      "names_shared_with_old_cohort": 10,
+      "missing_release_dates": 3,
+      "blank_item_content": 0,
+      "exact_prompt_overlap": {
+        "multi_swebench": 0,
+        "matharena": 0,
+        "mmdocrag": 0,
+        "swe_rebench": 0,
+        "real_webagents": 0,
+        "researchcodebench": 0
+      },
+      "whitespace_normalized_prompt_overlap": {
+        "multi_swebench": 0,
+        "matharena": 0,
+        "mmdocrag": 0,
+        "swe_rebench": 0,
+        "real_webagents": 0,
+        "researchcodebench": 0
+      },
+      "response_type": "binary",
+      "license": "MIT",
+      "source_url": "https://github.com/sierra-research/tau2-bench"
+    }
+  ],
+  "source_files": [
+    {
+      "path": "liveaopsbench/metadata.yaml",
+      "bytes": 9524,
+      "sha256": "ab9608f66f5ec63cbd8f41601922d62db91f699654ba1886a0691118b47e7d1c"
+    },
+    {
+      "path": "liveaopsbench/characterization.yaml",
+      "bytes": 3980,
+      "sha256": "be8fa2eb7509b25832408eecb79856f9fd4f38c85d8a203438f413b2c57d0a13"
+    },
+    {
+      "path": "liveaopsbench/formatted_tables/subjects.parquet",
+      "bytes": 8215,
+      "sha256": "3a764ddfb1b45561b2ca9ba430620376afa02b69f1433de617d5b8518f67ce30"
+    },
+    {
+      "path": "liveaopsbench/formatted_tables/items.parquet",
+      "bytes": 1069445,
+      "sha256": "c70cd52d4da2fcde0df5e4d51421440f6202e073faa77d582ce63b461ec61aab"
+    },
+    {
+      "path": "liveaopsbench/formatted_tables/responses.parquet",
+      "bytes": 2042570,
+      "sha256": "6ef383d5988b545012adfd4b07807575b156895fd4f47b266d34f07b8cfdf3f4"
+    },
+    {
+      "path": "liveaopsbench/formatted_tables/benchmarks.parquet",
+      "bytes": 17226,
+      "sha256": "2e67162e9195704f11c8c67d4825bd099ccfb82d1db135b750883fc92fea1bb6"
+    },
+    {
+      "path": "swebench_live/metadata.yaml",
+      "bytes": 20741,
+      "sha256": "3a96e17e2a7d81bb6aae9ec27ab9b4223bed96b90dbe2f25eb67317b958ec2ce"
+    },
+    {
+      "path": "swebench_live/characterization.yaml",
+      "bytes": 10586,
+      "sha256": "70344e9172c1110671a935272fd4c41141acfaa182fa329905a4f5dc2ecd9858"
+    },
+    {
+      "path": "swebench_live/formatted_tables/subjects.parquet",
+      "bytes": 12579,
+      "sha256": "5874bdb96699b0513d8531221dbf744c704b50fd242257ca374a83231c827b61"
+    },
+    {
+      "path": "swebench_live/formatted_tables/items.parquet",
+      "bytes": 158410512,
+      "sha256": "1bd5cbdfeee8b7a046643da1c99666609b0c3ffcbb9b4ac65c25231a69b901fb"
+    },
+    {
+      "path": "swebench_live/formatted_tables/responses.parquet",
+      "bytes": 357162,
+      "sha256": "d209e12d553f47a25b41b0c992b2233f713ed4611ccac687dbd0930f7bbb556c"
+    },
+    {
+      "path": "swebench_live/formatted_tables/benchmarks.parquet",
+      "bytes": 17970,
+      "sha256": "e2c1e384aab39fdd607907c28aa34ff23978e671deed43407e5eaa5ad6a1b808"
+    },
+    {
+      "path": "tau2_bench/metadata.yaml",
+      "bytes": 25564,
+      "sha256": "c6168a65ca115f311a7fb85f0b6f1baeadd598dda7a8b2986a04175e922323d1"
+    },
+    {
+      "path": "tau2_bench/characterization.yaml",
+      "bytes": 3825,
+      "sha256": "a086cafac63d464ae050c712a5b7a30f3c1375a0438b5911737194ef51aef382"
+    },
+    {
+      "path": "tau2_bench/formatted_tables/subjects.parquet",
+      "bytes": 12735,
+      "sha256": "ffc5e6a51d192d268474618f0c767c382672ef090fadfe1e781e21a6e2eac587"
+    },
+    {
+      "path": "tau2_bench/formatted_tables/items.parquet",
+      "bytes": 8084868,
+      "sha256": "fe6c77d369d041a0a1c1d8ea76c07091fb4b7ea415fee6008618f77a5a9b438a"
+    },
+    {
+      "path": "tau2_bench/formatted_tables/responses.parquet",
+      "bytes": 544938,
+      "sha256": "9f72ea3e5a25161f5e0304a7f6ab4e67f2ad733229747f44d88dac0cf95e2376"
+    },
+    {
+      "path": "tau2_bench/formatted_tables/benchmarks.parquet",
+      "bytes": 16891,
+      "sha256": "385680f2cb3b14aeebac40a1289935789ff0b1cf9e19bf0f924c8b4f8d1cb618"
+    }
+  ],
+  "limitations": [
+    "No training or change to the pinned cohort.",
+    "Exact/whitespace overlap checks do not detect paraphrases, shared issue IDs or benchmark-family leakage.",
+    "Published correctness is imported, not independently regraded; repeated assessments need provenance checks.",
+    "Counts concern this pinned source revision, not guaranteed useful new training rows."
+  ]
+}

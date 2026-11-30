@@ -14,8 +14,9 @@ import pandas as pd
 import torch
 
 from full_data_training import sha
-from models.proposed_irt import A1_SUBJECT_FIELDS, ALL_SUBJECT_FIELDS, item_feature_tokens
-from proposed_training import load_checkpoint, make_data, metrics, predict
+from models.proposed_irt import A1_SUBJECT_FIELDS, ALL_SUBJECT_FIELDS, CategoricalEncoder, item_feature_tokens
+from proposed_training import (ece, load_alt_item_vectors, load_checkpoint, make_data, metrics, predict,
+                               prediction_file)
 from run_feature_transfer import BASELINE_MANIFEST, RAW, STUDY
 from runtime import clear_cache, select_device
 
@@ -55,6 +56,13 @@ def verify(root, device="auto", prediction_tolerance=1e-6):
     by_text = dict(zip(prompts, vectors))
     contents = truth.drop_duplicates("item_id")
     item_vectors = {i: by_text[t] for i, t in zip(contents.item_id, contents.item_content)}
+    if manifest.get("graded_extra"):
+        raise ValueError("MMDocRAG graded-data runs are no longer verifiable with this code; see the run's source/ snapshot.")
+    source = manifest.get("item_vectors", {})
+    if source.get("path"):  # run trained on an alternative encoder cache
+        assert sha(source["path"]) == source["sha256"], "alternative vector cache changed"
+        item_vectors, _ = load_alt_item_vectors(source["path"], source["dims"],
+                                                contents.rename(columns={"item_content": "content"}))
     identity = pd.DataFrame(manifest["data_audit"]["identity_by_benchmark"]).set_index("benchmark")
     for benchmark, part in truth.groupby("benchmark_id"):
         assert identity.loc[benchmark, "all_field_tuples"] == len(part[list(ALL_SUBJECT_FIELDS)].drop_duplicates())
@@ -74,7 +82,7 @@ def verify(root, device="auto", prediction_tolerance=1e-6):
         split_source = STUDY / "splits" / name / "membership.parquet"
         assert sha(split_source) == manifest["recorded_splits"][name]["partition_sha256"]
         membership = pd.read_parquet(split_source).set_index("row_id")
-        saved = pd.read_csv(directory / "predictions.csv", keep_default_na=False, dtype=string_columns)
+        saved = pd.read_csv(prediction_file(directory), keep_default_na=False, dtype=string_columns)
         assert len(saved) == len(truth) and saved.row_id.nunique() == len(truth)
         expected_rows = truth.loc[saved.row_id]
         for field in ("benchmark_id", "subject_id", "item_id", "response_id", "response", "item_group",
@@ -101,6 +109,15 @@ def verify(root, device="auto", prediction_tolerance=1e-6):
         for field in recipe.fields:
             assert subject.categories[field] == sorted(train[field].unique()), (directory, field)
         assert set(subject.categories) == set(recipe.fields) and set(recipe.fields) <= set(ALL_SUBJECT_FIELDS)
+        # Structured subject features: date scaling and name vocabulary refitted from training rows only.
+        refit = CategoricalEncoder.fit(train, recipe.fields, recipe.subject_structured)
+        assert (subject.date is None) == ("date" not in recipe.subject_structured)
+        assert (subject.name_vocabulary is None) == ("name_tokens" not in recipe.subject_structured)
+        assert subject.name_vocabulary == refit.name_vocabulary, directory
+        if subject.date is not None:
+            assert np.allclose([subject.date["mean"], subject.date["std"]],
+                               [refit.date["mean"], refit.date["std"]], rtol=1e-12, atol=0), directory
+        assert settings["subject_dimensions"] == subject.dimensions == refit.dimensions
         if recipe.item_features:
             vocabulary = sorted({t for s in train.drop_duplicates("item_id").item_features for t in item_feature_tokens(s)})
             assert tokens.vocabulary == vocabulary, directory
@@ -139,7 +156,13 @@ def verify(root, device="auto", prediction_tolerance=1e-6):
             part = saved[saved.partition == record["partition"]]
             values = (part.probability.to_numpy() if record["predictor"] == recipe_name else
                       np.full(len(part), .5 if record["predictor"] == "constant 0.5" else train.response.mean()))
-            for metric, value in metrics(part, values).items():
+            recomputed = metrics(part, values)
+            if record["predictor"] == recipe_name:
+                # Training scored row_ECE on the float32 predictions; bin means of ~10^5 float32
+                # values differ from a float64 recomputation by up to ~5e-5 (seen Nov 9 on a
+                # 118k-row training partition). Recompute it in float32 so the check stays at 1e-7.
+                recomputed["row_ECE"] = ece(part, values.astype(np.float32))
+            for metric, value in recomputed.items():
                 if metric == "auc_pairs":
                     assert value == record[metric]
                     continue
@@ -158,7 +181,11 @@ def verify(root, device="auto", prediction_tolerance=1e-6):
                 max_metric = max(max_metric, difference) if metric not in ("BCE", "within_pair_AUC") else max_metric
                 max_loose[metric] = max(max_loose.get(metric, 0.), difference)
         history = pd.read_csv(directory / "training_history.csv")
-        best = int(history.loc[history.validation_equal_pair_Brier.idxmin(), "epoch"])
+        # Runs with a validation view checkpoint on validation_monitored; older histories lack the column.
+        monitored = "validation_monitored" if "validation_monitored" in history else "validation_equal_pair_Brier"
+        if not recipe.validation_view:
+            assert np.array_equal(history[monitored], history.validation_equal_pair_Brier)
+        best = int(history.loc[history[monitored].idxmin(), "epoch"])
         assert best == checkpoint["best_epoch"] == settings["best_epoch"]
         tables.append(comparison)
         for file in directory.iterdir():

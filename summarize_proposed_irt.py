@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from proposed_training import metrics
+from proposed_training import metrics, prediction_file
 from run_feature_transfer import ROOT, STUDY
 
 EXPERIMENTS = ROOT / "results/chunked/experiments"
@@ -66,7 +66,7 @@ def run_rows(run):
         for fold in FOLDS:
             directory = recipe_dir / fold
             settings = json.loads((directory / "settings.json").read_text())
-            table = pd.read_csv(directory / "predictions.csv", usecols=["benchmark_id", "subject_id", "response", "partition",
+            table = pd.read_csv(prediction_file(directory), usecols=["benchmark_id", "subject_id", "response", "partition",
                                                                           "probability", "known_subject", "known_subject_record"],
                                 dtype={"subject_id": str})
             for partition in ("validation", "heldout"):

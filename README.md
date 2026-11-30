@@ -1,5 +1,12 @@
 # Approach 2: chunked Semantic IRT on all eligible samples
 
+**Best hill-climbed method:** [HILLCLIMB_METHOD.md](HILLCLIMB_METHOD.md) describes the best
+recipe, `2pl_lobo_bc30_sfeat_id5_sqrtw_ema`, trained on an expanded 329,827-response cohort
+that adds LiveAoPSBench, tau2-bench and SWE-bench-Live while keeping the original splits. It
+has the method, results, limitations and the commands to recreate it; summary tables are in
+[reports/best_method/](reports/best_method/). The original 229,143-row workflows below are
+unchanged.
+
 This branch extends Steven's Semantic IRT with chunked text embeddings, the full
 **229,143-response** cohort and grouped item/benchmark holdouts. It contains:
 

@@ -11,6 +11,8 @@ Semantic_IRT and ordered_metadata_4pl_v1 checkpoints are not accepted by this
 module's loader and keep their own meaning.
 """
 
+import re
+
 import numpy as np
 import pandas as pd
 import torch
@@ -31,14 +33,48 @@ A_FLOOR = 0.1
 PROBLEM_INDEX_CAP = 30
 
 
+STRUCTURED_SUBJECT_FEATURES = ("date", "name_tokens")
+# Fields the structured features are computed from; a recipe using them must include these.
+STRUCTURED_SOURCE_FIELDS = ("normalized_name", "release_date", "subject_features_extra")
+DATE_CLIP = 3.
+
+
+def release_year(text):
+    """'YYYY', 'YYYY-MM' or 'YYYY-MM-DD' -> fractional year; anything else -> NaN (missing)."""
+    match = re.fullmatch(r"(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?", text.strip()) if isinstance(text, str) else None
+    if not match:
+        return float("nan")
+    year, month, day = match.groups()
+    month, day = (int(month), int(day or 15)) if month else (7, 1)
+    if not (1 <= month <= 12 and 1 <= day <= 31):
+        return float("nan")
+    return int(year) + (month - 1) / 12 + (day - 1) / 365
+
+
+def subject_name_tokens(name, extra):
+    """Lower-case word and number tokens of the model name.
+
+    Sources: normalized_name and every value of the key=value pairs in
+    subject_features_extra (e.g. model_config=xai/grok-3-mini-low). Lets an
+    unseen name share tokens (family, version, size) with training names.
+    """
+    values = [v for _, sep, v in (part.partition("=") for part in str(extra).split(";")) if sep]
+    return sorted(set(re.findall(r"[a-z]+|\d+(?:\.\d+)?", " ".join([str(name)] + values).lower())))
+
+
 class CategoricalEncoder:
     """Field-wise one-hot: train-only categories, missing -> "", unknown -> zeros.
 
     Only fields that predict() receives in the subject record are accepted.
     subject_id, benchmark_id and outcomes can never be features here.
+
+    Optional structured features follow the one-hot columns (off by default):
+    date = (scaled release year, has-date flag), with train-only mean/std and
+    missing/unparseable -> (0, 0); name_vocabulary = multi-hot over train-only
+    name tokens, unknown tokens -> zeros.
     """
 
-    def __init__(self, categories):
+    def __init__(self, categories, date=None, name_vocabulary=None):
         if not categories or any(k not in ALL_SUBJECT_FIELDS for k in categories):
             raise ValueError("Expected a nonempty subset of the predict() subject fields.")
         self.categories = {k: list(v) for k, v in categories.items()}
@@ -48,13 +84,54 @@ class CategoricalEncoder:
                 raise ValueError("Categories must be nonempty and unique.")
             self.lookup[field] = {value: offset + i for i, value in enumerate(values)}
             offset += len(values)
-        self.dimensions = offset
+        self.groups = list(self.categories)  # dropout groups: one per field, then one per structured feature
+        sizes = [len(v) for v in self.categories.values()]
+        if (date is not None or name_vocabulary is not None) and not set(STRUCTURED_SOURCE_FIELDS) <= set(self.categories):
+            raise ValueError("Structured subject features need " + ", ".join(STRUCTURED_SOURCE_FIELDS) + " among the fields.")
+        self.date = None if date is None else dict(mean=float(date["mean"]), std=float(date["std"]))
+        if self.date is not None:
+            if not self.date["std"] > 0:
+                raise ValueError("Date scale must be positive.")
+            self.groups.append("release_date#numeric"); sizes.append(2)
+        self.name_vocabulary = None if name_vocabulary is None else list(name_vocabulary)
+        if self.name_vocabulary is not None:
+            if not self.name_vocabulary or len(set(self.name_vocabulary)) != len(self.name_vocabulary):
+                raise ValueError("Name vocabulary must be nonempty and unique.")
+            self.name_lookup = {t: i for i, t in enumerate(self.name_vocabulary)}
+            self.groups.append("name#tokens"); sizes.append(len(self.name_vocabulary))
+        self.categorical_dimensions = offset
+        self.dimensions = int(sum(sizes))
+        self.group_of_column = np.concatenate([np.full(n, i) for i, n in enumerate(sizes)])
 
     @classmethod
-    def fit(cls, frame, fields):
+    def fit(cls, frame, fields, structured=()):
         if any(not isinstance(v, str) for f in fields for v in frame[f]):
             raise ValueError("Canonicalize missing metadata to strings first.")
-        return cls({f: sorted(frame[f].unique()) for f in fields})
+        if set(structured) - set(STRUCTURED_SUBJECT_FEATURES):
+            raise ValueError("Unknown structured subject feature.")
+        date = vocabulary = None
+        if structured:
+            if not set(STRUCTURED_SOURCE_FIELDS) <= set(fields):
+                raise ValueError("Structured subject features need " + ", ".join(STRUCTURED_SOURCE_FIELDS) + " among the fields.")
+            records = frame[list(fields)].drop_duplicates()  # each distinct training subject record once
+        if "date" in structured:
+            years = np.sort([y for y in map(release_year, records["release_date"]) if not np.isnan(y)])
+            if not len(years):
+                raise ValueError("No training subject has a release date.")
+            date = dict(mean=float(years.mean()), std=float(max(years.std(), 1 / 12)))
+        if "name_tokens" in structured:
+            vocabulary = sorted({t for name, extra in zip(records["normalized_name"], records["subject_features_extra"])
+                                 for t in subject_name_tokens(name, extra)})
+        return cls({f: sorted(frame[f].unique()) for f in fields}, date, vocabulary)
+
+    def structured_state(self):
+        """Checkpoint payload that rebuilds the structured features ({} when unused)."""
+        state = {}
+        if self.date is not None:
+            state["date"] = dict(self.date)
+        if self.name_vocabulary is not None:
+            state["name_vocabulary"] = list(self.name_vocabulary)
+        return state
 
     def transform(self, frame):
         vectors = np.zeros((len(frame), self.dimensions), dtype=np.float32)
@@ -62,6 +139,19 @@ class CategoricalEncoder:
             idx = frame[field].map(lookup).fillna(-1).to_numpy(dtype=int)
             known = idx >= 0
             vectors[np.flatnonzero(known), idx[known]] = 1
+        offset = self.categorical_dimensions
+        if self.date is not None:
+            years = np.array([release_year(v) for v in frame["release_date"]], dtype=float)
+            known = ~np.isnan(years)
+            scaled = (years[known] - self.date["mean"]) / self.date["std"]
+            vectors[known, offset] = np.clip(scaled, -DATE_CLIP, DATE_CLIP)
+            vectors[known, offset + 1] = 1
+            offset += 2
+        if self.name_vocabulary is not None:
+            for row, (name, extra) in enumerate(zip(frame["normalized_name"], frame["subject_features_extra"])):
+                for token in subject_name_tokens(name, extra):
+                    if token in self.name_lookup:
+                        vectors[row, offset + self.name_lookup[token]] = 1
         return vectors
 
 
@@ -115,7 +205,7 @@ class TokenEncoder:
 class ProposedIRT(nn.Module):
     """Scalar-ability 2PL with the same subject/item trunk shapes as FeatureIRT."""
 
-    def __init__(self, subject_dim, item_dim, hidden_dim=64, dropout=0., head="2pl"):
+    def __init__(self, subject_dim, item_dim, hidden_dim=64, dropout=0., head="2pl", relative_tower=False):
         super().__init__()
         if head not in HEAD_OUTPUTS:
             raise ValueError("head must be 2pl, 4pl or 4pl_ordered.")
@@ -132,6 +222,29 @@ class ProposedIRT(nn.Module):
             nn.Linear(hidden_dim, hidden_dim), nn.GELU(),
             nn.Dropout(dropout), nn.Linear(hidden_dim, HEAD_OUTPUTS[head]),
         )
+        # Optional second subject tower (created last, so existing models initialize exactly as
+        # before). theta = student_net(context columns) + relative_net(relative columns). The
+        # column masks are buffers set by set_relative_columns() and saved with the weights.
+        self.relative_net = None
+        if relative_tower:
+            self.relative_net = nn.Sequential(
+                nn.Linear(subject_dim, hidden_dim), nn.LayerNorm(hidden_dim),
+                nn.GELU(), nn.Dropout(dropout), nn.Linear(hidden_dim, 1),
+            )
+            self.register_buffer("relative_mask", torch.zeros(subject_dim))
+            self.register_buffer("context_mask", torch.ones(subject_dim))
+
+    def set_relative_columns(self, columns):
+        """Route these subject columns to the relative tower only; all others to the main tower."""
+        mask = torch.zeros_like(self.relative_mask)
+        mask[torch.as_tensor(columns, dtype=torch.long, device=mask.device)] = 1
+        if not 0 < mask.sum() < len(mask):
+            raise ValueError("The relative tower needs some, but not all, subject columns.")
+        self.relative_mask.copy_(mask)
+        self.context_mask.copy_(1 - mask)
+
+    def relative_ability(self, subjects):
+        return self.relative_net(subjects * self.relative_mask).flatten()
 
     def item_parameters(self, items):
         """(b, a) for 2PL; (b, a, c, d) for the 4PL heads."""
@@ -146,7 +259,9 @@ class ProposedIRT(nn.Module):
         return b, a, c, d
 
     def ability(self, subjects):
-        return self.student_net(subjects).flatten()
+        if self.relative_net is None:
+            return self.student_net(subjects).flatten()
+        return self.student_net(subjects * self.context_mask).flatten() + self.relative_ability(subjects)
 
     @staticmethod
     def logit(theta, b, a):

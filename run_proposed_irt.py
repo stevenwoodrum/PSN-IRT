@@ -24,8 +24,8 @@ import torch
 
 from full_data_training import recorded_split, sha
 from models.proposed_irt import MODEL_VERSIONS
-from proposed_training import (DEFAULT_SETTINGS, EXTRA_RECIPES, RECIPES, evaluate_fold, load_checkpoint,
-                               load_proposed_features, run_fold)
+from proposed_training import (DEFAULT_SETTINGS, EXTRA_RECIPES, RECIPES, evaluate_fold, load_alt_item_vectors,
+                               load_checkpoint, load_proposed_features, run_fold)
 from run_feature_transfer import BASELINE_MANIFEST, ENCODER, RAW, ROOT, STUDY
 from runtime import clear_cache, select_device
 
@@ -51,7 +51,7 @@ def plot_results(root):
     fig.tight_layout(); fig.savefig(root / "item_learning_curves.png", dpi=140); plt.close(fig)
 
 
-def run_suite(run_name, settings=None, recipe_names=None, device="auto"):
+def run_suite(run_name, settings=None, recipe_names=None, device="auto", item_vectors=None, item_dims=None, compress=False):
     torch.set_num_threads(2)
     device = select_device(device)
     settings = {**DEFAULT_SETTINGS, **(settings or {})}
@@ -68,6 +68,12 @@ def run_suite(run_name, settings=None, recipe_names=None, device="auto"):
     root = ROOT / "results/chunked/experiments" / run_name
     root.mkdir(parents=True, exist_ok=False)
     frame, vectors, audit = load_proposed_features(STUDY, RAW, ENCODER, BASELINE_MANIFEST)
+    vector_source = dict(kind="verified MiniLM chunk cache", dims=384)
+    if item_vectors:
+        # Swap only the item text vectors; cohort, splits and metadata stay verified as above.
+        vectors, meta = load_alt_item_vectors(item_vectors, item_dims, frame)
+        vector_source = dict(kind="alternative encoder cache", path=str(Path(item_vectors).resolve()),
+                             sha256=sha(item_vectors), dims=item_dims, encoder=meta)
     source_hashes = {}
     for name in SOURCES:
         destination = root / "source" / name
@@ -75,7 +81,7 @@ def run_suite(run_name, settings=None, recipe_names=None, device="auto"):
         shutil.copy2(ROOT / name, destination)
         source_hashes[name] = sha(destination)
     manifest = dict(model_version=sorted({MODEL_VERSIONS[r.head] for r in recipes}), started_utc=datetime.now(timezone.utc).isoformat(),
-                    data_audit=audit, source_sha256=source_hashes,
+                    data_audit=audit, source_sha256=source_hashes, item_vectors=vector_source,
                     source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                     settings=settings, recipes=[asdict(r) for r in recipes],
                     packages={p: importlib.metadata.version(p) for p in
@@ -93,7 +99,8 @@ def run_suite(run_name, settings=None, recipe_names=None, device="auto"):
     pd.DataFrame(audit["identity_by_benchmark"]).to_csv(root / "identity_audit.csv", index=False)
     item_split = recorded_split(frame, STUDY, "item")
     for recipe in recipes:
-        run_fold(item_split, vectors, root / recipe.name / "item_holdout", settings, recipe, "item_holdout", device=device)
+        run_fold(item_split, vectors, root / recipe.name / "item_holdout", settings, recipe, "item_holdout",
+                 device=device, compress=compress)
     validation = []
     for recipe in recipes:
         directory = root / recipe.name / "item_holdout"
@@ -109,7 +116,8 @@ def run_suite(run_name, settings=None, recipe_names=None, device="auto"):
     for recipe in recipes:
         directory = root / recipe.name / "item_holdout"
         model, subject, tokens, _, checkpoint = load_checkpoint(directory / "best_model.pt", device)
-        evaluate_fold(model, subject, tokens, recipe, item_split, vectors, directory, "item_holdout", checkpoint["best_epoch"], device)
+        evaluate_fold(model, subject, tokens, recipe, item_split, vectors, directory, "item_holdout", checkpoint["best_epoch"], device,
+                      compress)
         metadata = json.loads((directory / "settings.json").read_text())
         metadata["outer_scored"] = True
         (directory / "settings.json").write_text(json.dumps(metadata, indent=2))
@@ -120,7 +128,8 @@ def run_suite(run_name, settings=None, recipe_names=None, device="auto"):
             continue
         split = recorded_split(frame, STUDY, name)
         for recipe in recipes:
-            run_fold(split, vectors, root / recipe.name / name, settings, recipe, name, device=device, score_outer=True)
+            run_fold(split, vectors, root / recipe.name / name, settings, recipe, name, device=device,
+                     score_outer=True, compress=compress)
     tables = [pd.read_csv(p) for p in sorted(root.glob("*/*/comparison.csv"))]
     comparison = pd.concat(tables, ignore_index=True)
     comparison.to_csv(root / "comparison.csv", index=False)
@@ -145,5 +154,10 @@ if __name__ == "__main__":
     parser.add_argument("--epochs", type=int, default=100)
     parser.add_argument("--seed", type=int, default=5814)
     parser.add_argument("--device", default="auto", help="auto (default), cpu, cuda, cuda:0, or mps")
+    parser.add_argument("--item-vectors", help="encode_alt_embeddings.py cache (.npz); default: verified MiniLM")
+    parser.add_argument("--item-dims", type=int, default=384, help="Matryoshka dimensions kept from --item-vectors")
+    parser.add_argument("--compress-outputs", action="store_true",
+                        help="write predictions.csv.gz / split.csv.gz (same contents, ~6x less disk)")
     args = parser.parse_args()
-    run_suite(args.run_name, dict(epochs=args.epochs, seed=args.seed), args.recipes, args.device)
+    run_suite(args.run_name, dict(epochs=args.epochs, seed=args.seed), args.recipes, args.device,
+              args.item_vectors, args.item_dims, args.compress_outputs)

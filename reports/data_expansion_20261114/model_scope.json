@@ -1,0 +1,497 @@
+{
+  "status": "planned_not_trained",
+  "user_scope": "All model families and main recipes; not every historical hillclimb setting",
+  "planned_seeds": [
+    5814,
+    5815,
+    5816
+  ],
+  "folds": "item_holdout plus eight benchmark holdouts",
+  "models": [
+    {
+      "name": "2pl_lobo_bc30_sfeat_id5_sqrtw_ascale",
+      "family": "proposed",
+      "recipe": {
+        "name": "2pl_lobo_bc30_sfeat_id5_sqrtw_ascale",
+        "fields": [
+          "normalized_name",
+          "provider",
+          "reasoning_effort",
+          "release_date",
+          "access_date",
+          "harness",
+          "harness_version",
+          "subject_features_extra"
+        ],
+        "item_features": true,
+        "text": true,
+        "hidden": 64,
+        "dropout": 0.0,
+        "objective": "bce",
+        "head": "2pl",
+        "field_dropout": 0.2,
+        "setup_dropout": 0.0,
+        "record_dropout": 0.0,
+        "token_dropout": 0.0,
+        "loss_weighting": "sqrt_pair",
+        "label_smoothing": 0.0,
+        "center": "item",
+        "center_weight": 30.0,
+        "a_penalty": 0.0,
+        "center_scale_weight": 10.0,
+        "learning_rate": 0.0,
+        "subject_structured": [
+          "date",
+          "name_tokens"
+        ],
+        "identity_dropout": 0.5,
+        "identity_fields": [
+          "normalized_name",
+          "subject_features_extra"
+        ],
+        "relative_center_weight": 0.0,
+        "validation_view": "",
+        "ema_decay": 0.0
+      }
+    },
+    {
+      "name": "2pl_lobo_bc30_sfeat_id5_sqrtw",
+      "family": "proposed",
+      "recipe": {
+        "name": "2pl_lobo_bc30_sfeat_id5_sqrtw",
+        "fields": [
+          "normalized_name",
+          "provider",
+          "reasoning_effort",
+          "release_date",
+          "access_date",
+          "harness",
+          "harness_version",
+          "subject_features_extra"
+        ],
+        "item_features": true,
+        "text": true,
+        "hidden": 64,
+        "dropout": 0.0,
+        "objective": "bce",
+        "head": "2pl",
+        "field_dropout": 0.2,
+        "setup_dropout": 0.0,
+        "record_dropout": 0.0,
+        "token_dropout": 0.0,
+        "loss_weighting": "sqrt_pair",
+        "label_smoothing": 0.0,
+        "center": "item",
+        "center_weight": 30.0,
+        "a_penalty": 0.0,
+        "center_scale_weight": 0.0,
+        "learning_rate": 0.0,
+        "subject_structured": [
+          "date",
+          "name_tokens"
+        ],
+        "identity_dropout": 0.5,
+        "identity_fields": [
+          "normalized_name",
+          "subject_features_extra"
+        ],
+        "relative_center_weight": 0.0,
+        "validation_view": "",
+        "ema_decay": 0.0
+      }
+    },
+    {
+      "name": "2pl_lobo_bc30",
+      "family": "proposed",
+      "recipe": {
+        "name": "2pl_lobo_bc30",
+        "fields": [
+          "normalized_name",
+          "provider",
+          "reasoning_effort",
+          "release_date",
+          "access_date",
+          "harness",
+          "harness_version",
+          "subject_features_extra"
+        ],
+        "item_features": true,
+        "text": true,
+        "hidden": 64,
+        "dropout": 0.0,
+        "objective": "bce",
+        "head": "2pl",
+        "field_dropout": 0.2,
+        "setup_dropout": 0.0,
+        "record_dropout": 0.0,
+        "token_dropout": 0.0,
+        "loss_weighting": "pair",
+        "label_smoothing": 0.0,
+        "center": "item",
+        "center_weight": 30.0,
+        "a_penalty": 0.0,
+        "center_scale_weight": 0.0,
+        "learning_rate": 0.0,
+        "subject_structured": [],
+        "identity_dropout": 0.0,
+        "identity_fields": [
+          "normalized_name",
+          "subject_features_extra"
+        ],
+        "relative_center_weight": 0.0,
+        "validation_view": "",
+        "ema_decay": 0.0
+      }
+    },
+    {
+      "name": "2pl_lobo_bc30_sdate",
+      "family": "proposed",
+      "recipe": {
+        "name": "2pl_lobo_bc30_sdate",
+        "fields": [
+          "normalized_name",
+          "provider",
+          "reasoning_effort",
+          "release_date",
+          "access_date",
+          "harness",
+          "harness_version",
+          "subject_features_extra"
+        ],
+        "item_features": true,
+        "text": true,
+        "hidden": 64,
+        "dropout": 0.0,
+        "objective": "bce",
+        "head": "2pl",
+        "field_dropout": 0.2,
+        "setup_dropout": 0.0,
+        "record_dropout": 0.0,
+        "token_dropout": 0.0,
+        "loss_weighting": "pair",
+        "label_smoothing": 0.0,
+        "center": "item",
+        "center_weight": 30.0,
+        "a_penalty": 0.0,
+        "center_scale_weight": 0.0,
+        "learning_rate": 0.0,
+        "subject_structured": [
+          "date"
+        ],
+        "identity_dropout": 0.0,
+        "identity_fields": [
+          "normalized_name",
+          "subject_features_extra"
+        ],
+        "relative_center_weight": 0.0,
+        "validation_view": "",
+        "ema_decay": 0.0
+      }
+    },
+    {
+      "name": "2pl_lobo_bc30_sfeat_id5_sqrtw_ema",
+      "family": "proposed",
+      "recipe": {
+        "name": "2pl_lobo_bc30_sfeat_id5_sqrtw_ema",
+        "fields": [
+          "normalized_name",
+          "provider",
+          "reasoning_effort",
+          "release_date",
+          "access_date",
+          "harness",
+          "harness_version",
+          "subject_features_extra"
+        ],
+        "item_features": true,
+        "text": true,
+        "hidden": 64,
+        "dropout": 0.0,
+        "objective": "bce",
+        "head": "2pl",
+        "field_dropout": 0.2,
+        "setup_dropout": 0.0,
+        "record_dropout": 0.0,
+        "token_dropout": 0.0,
+        "loss_weighting": "sqrt_pair",
+        "label_smoothing": 0.0,
+        "center": "item",
+        "center_weight": 30.0,
+        "a_penalty": 0.0,
+        "center_scale_weight": 0.0,
+        "learning_rate": 0.0,
+        "subject_structured": [
+          "date",
+          "name_tokens"
+        ],
+        "identity_dropout": 0.5,
+        "identity_fields": [
+          "normalized_name",
+          "subject_features_extra"
+        ],
+        "relative_center_weight": 0.0,
+        "validation_view": "",
+        "ema_decay": 0.997
+      }
+    },
+    {
+      "name": "2pl_full",
+      "family": "proposed",
+      "recipe": {
+        "name": "2pl_full",
+        "fields": [
+          "normalized_name",
+          "provider",
+          "reasoning_effort",
+          "release_date",
+          "access_date",
+          "harness",
+          "harness_version",
+          "subject_features_extra"
+        ],
+        "item_features": true,
+        "text": true,
+        "hidden": 64,
+        "dropout": 0.0,
+        "objective": "bce",
+        "head": "2pl",
+        "field_dropout": 0.0,
+        "setup_dropout": 0.0,
+        "record_dropout": 0.0,
+        "token_dropout": 0.0,
+        "loss_weighting": "row",
+        "label_smoothing": 0.0,
+        "center": "",
+        "center_weight": 0.0,
+        "a_penalty": 0.0,
+        "center_scale_weight": 0.0,
+        "learning_rate": 0.0,
+        "subject_structured": [],
+        "identity_dropout": 0.0,
+        "identity_fields": [
+          "normalized_name",
+          "subject_features_extra"
+        ],
+        "relative_center_weight": 0.0,
+        "validation_view": "",
+        "ema_decay": 0.0
+      }
+    },
+    {
+      "name": "4pl_full",
+      "family": "proposed",
+      "recipe": {
+        "name": "4pl_full",
+        "fields": [
+          "normalized_name",
+          "provider",
+          "reasoning_effort",
+          "release_date",
+          "access_date",
+          "harness",
+          "harness_version",
+          "subject_features_extra"
+        ],
+        "item_features": true,
+        "text": true,
+        "hidden": 64,
+        "dropout": 0.0,
+        "objective": "bce",
+        "head": "4pl",
+        "field_dropout": 0.0,
+        "setup_dropout": 0.0,
+        "record_dropout": 0.0,
+        "token_dropout": 0.0,
+        "loss_weighting": "row",
+        "label_smoothing": 0.0,
+        "center": "",
+        "center_weight": 0.0,
+        "a_penalty": 0.0,
+        "center_scale_weight": 0.0,
+        "learning_rate": 0.0,
+        "subject_structured": [],
+        "identity_dropout": 0.0,
+        "identity_fields": [
+          "normalized_name",
+          "subject_features_extra"
+        ],
+        "relative_center_weight": 0.0,
+        "validation_view": "",
+        "ema_decay": 0.0
+      }
+    },
+    {
+      "name": "4pl_ordered_full",
+      "family": "proposed",
+      "recipe": {
+        "name": "4pl_ordered_full",
+        "fields": [
+          "normalized_name",
+          "provider",
+          "reasoning_effort",
+          "release_date",
+          "access_date",
+          "harness",
+          "harness_version",
+          "subject_features_extra"
+        ],
+        "item_features": true,
+        "text": true,
+        "hidden": 64,
+        "dropout": 0.0,
+        "objective": "bce",
+        "head": "4pl_ordered",
+        "field_dropout": 0.0,
+        "setup_dropout": 0.0,
+        "record_dropout": 0.0,
+        "token_dropout": 0.0,
+        "loss_weighting": "row",
+        "label_smoothing": 0.0,
+        "center": "",
+        "center_weight": 0.0,
+        "a_penalty": 0.0,
+        "center_scale_weight": 0.0,
+        "learning_rate": 0.0,
+        "subject_structured": [],
+        "identity_dropout": 0.0,
+        "identity_fields": [
+          "normalized_name",
+          "subject_features_extra"
+        ],
+        "relative_center_weight": 0.0,
+        "validation_view": "",
+        "ema_decay": 0.0
+      }
+    },
+    {
+      "name": "4pl_ordered_lobo_bc30_sfeat_id5_sqrtw_ascale",
+      "family": "proposed",
+      "recipe": {
+        "name": "4pl_ordered_lobo_bc30_sfeat_id5_sqrtw_ascale",
+        "fields": [
+          "normalized_name",
+          "provider",
+          "reasoning_effort",
+          "release_date",
+          "access_date",
+          "harness",
+          "harness_version",
+          "subject_features_extra"
+        ],
+        "item_features": true,
+        "text": true,
+        "hidden": 64,
+        "dropout": 0.0,
+        "objective": "bce",
+        "head": "4pl_ordered",
+        "field_dropout": 0.2,
+        "setup_dropout": 0.0,
+        "record_dropout": 0.0,
+        "token_dropout": 0.0,
+        "loss_weighting": "sqrt_pair",
+        "label_smoothing": 0.0,
+        "center": "item",
+        "center_weight": 30.0,
+        "a_penalty": 0.0,
+        "center_scale_weight": 10.0,
+        "learning_rate": 0.0,
+        "subject_structured": [
+          "date",
+          "name_tokens"
+        ],
+        "identity_dropout": 0.5,
+        "identity_fields": [
+          "normalized_name",
+          "subject_features_extra"
+        ],
+        "relative_center_weight": 0.0,
+        "validation_view": "",
+        "ema_decay": 0.0
+      }
+    },
+    {
+      "name": "4pl_lobo_bc30_sfeat_id5_sqrtw_ascale",
+      "family": "proposed",
+      "recipe": {
+        "name": "4pl_lobo_bc30_sfeat_id5_sqrtw_ascale",
+        "fields": [
+          "normalized_name",
+          "provider",
+          "reasoning_effort",
+          "release_date",
+          "access_date",
+          "harness",
+          "harness_version",
+          "subject_features_extra"
+        ],
+        "item_features": true,
+        "text": true,
+        "hidden": 64,
+        "dropout": 0.0,
+        "objective": "bce",
+        "head": "4pl",
+        "field_dropout": 0.2,
+        "setup_dropout": 0.0,
+        "record_dropout": 0.0,
+        "token_dropout": 0.0,
+        "loss_weighting": "sqrt_pair",
+        "label_smoothing": 0.0,
+        "center": "item",
+        "center_weight": 30.0,
+        "a_penalty": 0.0,
+        "center_scale_weight": 10.0,
+        "learning_rate": 0.0,
+        "subject_structured": [
+          "date",
+          "name_tokens"
+        ],
+        "identity_dropout": 0.5,
+        "identity_fields": [
+          "normalized_name",
+          "subject_features_extra"
+        ],
+        "relative_center_weight": 0.0,
+        "validation_view": "",
+        "ema_decay": 0.0
+      }
+    },
+    {
+      "name": "semantic_irt_original",
+      "family": "legacy"
+    },
+    {
+      "name": "ordered_metadata",
+      "family": "feature",
+      "recipe": {
+        "name": "ordered_metadata",
+        "fields": [
+          "normalized_name",
+          "provider",
+          "reasoning_effort"
+        ],
+        "subject_mode": "metadata",
+        "text": true,
+        "hidden": 64,
+        "dropout": 0.0,
+        "kernel_l2": 0.0,
+        "objective": "mse"
+      }
+    },
+    {
+      "name": "a1_logistic_bce",
+      "family": "a1",
+      "method": "M02"
+    },
+    {
+      "name": "a1_fnn_bce",
+      "family": "a1",
+      "method": "M03"
+    },
+    {
+      "name": "a1_fnn_brier",
+      "family": "a1",
+      "method": "M19"
+    }
+  ],
+  "expanded_models_sha256": "9f2ebcf168da4eaac617872b0c23ad99b208f4bb76f2ced5011960d27529dae5"
+}
