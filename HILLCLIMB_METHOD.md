@@ -129,6 +129,8 @@ per benchmark: `reports/best_method/per_benchmark.csv`.
 | Recipe | Original items (mean / ensemble) | Original-five LOBO (mean / ensemble) | All-eight LOBO (mean / ensemble) |
 |---|---:|---:|---:|
 | **`2pl_lobo_bc30_sfeat_id5_sqrtw_ema`** (this method) | **0.1477** / 0.1445 | 0.2574 / 0.2543 | **0.2697** / **0.2657** |
+| Same recipe, ordered 4PL head | 0.1586 / 0.1536 | 0.2904 / 0.2792 | 0.3048 / 0.2941 |
+| Same recipe, legacy 4PL head | 0.1578 / 0.1528 | 0.2912 / 0.2808 | 0.3044 / 0.2938 |
 | `2pl_lobo_bc30_sfeat_id5_sqrtw` (no EMA) | 0.1511 / 0.1442 | 0.2604 / 0.2559 | 0.2751 / 0.2695 |
 | `2pl_lobo_bc30_sdate` (date only, equal-pair weighting) | 0.1509 / **0.1438** | **0.2561** / **0.2528** | 0.2799 / 0.2759 |
 | `2pl_lobo_bc30` (centering + field dropout only) | 0.1504 / 0.1449 | 0.2633 / 0.2601 | 0.2840 / 0.2795 |
@@ -160,6 +162,25 @@ Per held-out benchmark (ensembles; the lowest score in each row is in bold):
 
 The losses are concentrated where the base rate is far from anything in training. SWE-rebench
 has a single subject, so its score measures only the level for one model.
+
+## Why not a 4PL head
+
+The 4PL adds a guessing floor c and a ceiling d: P = c + (d − c)·σ(a(θ − b)). We trained this
+exact recipe with each 4PL head, changing nothing else (`run_expanded_ema_4pl.py`, same seeds,
+folds and rows; 54 audited fits). Both heads are worse on every measure in all three seeds:
+
+| Head (three-seed means; paired by seed against the 2PL) | Original items | Original-five LOBO | All-eight LOBO |
+|---|---:|---:|---:|
+| 2PL (this method) | 0.1477 | 0.2574 | 0.2697 |
+| Ordered 4PL (c ≤ d guaranteed) | 0.1586 (+0.011, worse 3/3) | 0.2904 (+0.033, worse 3/3) | 0.3048 (+0.035, worse 3/3) |
+| Legacy 4PL | 0.1578 (+0.010, worse 3/3) | 0.2912 (+0.034, worse 3/3) | 0.3044 (+0.035, worse 3/3) |
+
+- **On unseen benchmarks the 4PL loses badly on MathArena** (ensemble 0.280 vs 0.238),
+  **Multi-SWE-bench** (0.298 vs 0.243) and **tau2-bench** (0.445 vs 0.292). It is better only on
+  LiveAoPSBench (0.212 vs 0.225) and SWE-bench-Live (0.301 vs 0.338).
+- **It is also worse than the 4PL heads on the log-a recipe** (all-eight ensemble 0.294 vs
+  0.284–0.286), so this recipe's training changes and a 4PL head do not combine well.
+- **No asymptote problems:** neither head produced an item with d < c.
 
 ## Why not log-a centering
 
