@@ -73,8 +73,15 @@ kbd{font:12px/1 Inter,sans-serif;border:1px solid var(--rule);border-bottom-widt
 .cell.hidden{background:repeating-linear-gradient(45deg,var(--lo) 0 4px,var(--rule) 4px 6px)}
 .ramp{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:14px;color:var(--muted);flex-wrap:wrap}
 .ramp span.r{width:140px;height:10px;border-radius:2px;background:linear-gradient(90deg,var(--lo),var(--hi));border:1px solid var(--rule)}
-.inspect{margin-top:12px;padding:12px 14px;background:var(--panel);border-radius:8px;min-height:74px;font-size:15px}
-.inspect .vals{display:flex;gap:18px;flex-wrap:wrap;margin-top:6px;font-variant-numeric:tabular-nums}
+.inspect{display:grid;gap:8px;margin-top:12px;min-height:74px;font-size:15px}
+.inspect-prompt,.inspect-results,.inspect-empty{padding:10px 14px;border-radius:8px}
+.inspect-prompt,.inspect-empty{background:var(--panel)}
+.inspect-prompt{border:1px solid var(--control-edge,var(--muted))}
+.inspect-prompt h4{margin:0 0 4px;font-size:14px;font-weight:600}
+.inspect-prompt p{white-space:pre-wrap;overflow-wrap:anywhere}
+.inspect-results{border:1px solid var(--rule)}
+.inspect .vals{display:flex;gap:4px 18px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.inspect-latest{margin-top:4px}
 .side{display:flex;flex-direction:column;gap:14px}
 .scores{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .score{border-top:4px solid var(--slate);padding-top:8px}
@@ -294,7 +301,7 @@ function setupExample() {
   render();
 }
 
-function render() {
+function render(revealedIndex) {
   const e = ex(), k = st.k, n = e.acquired.length;
   for (const [g, val] of [["g2", it => it.p2], ["g4", it => it.p4[Math.min(k, it.p4.length - 1)]], ["gt", truthOf]]) {
     for (const c of $(g).children) {
@@ -318,23 +325,30 @@ function render() {
     t.className = "tok" + (BUD.includes(i + 1) ? " b" : "") + (shown ? (a.label ? " y" : " n") : "") + (i === k ? " next" : "");
     t.textContent = shown ? (a.label ? "✓" : "✗") : "";
   });
-  inspect();
+  inspect(revealedIndex);
   drawLive();
 }
 
-function inspect() {
+function promptPanel(text) {
+  return `<div class="inspect-prompt"><h4>Task prompt</h4><p>${esc(text)}</p></div>`;
+}
+
+function inspect(revealedIndex = st.k - 1) {
   const e = ex(), k = st.k;
   if (st.sel != null) {
     const it = e.eval[st.sel], t = truthOf(it);
     const now = it.p4[Math.min(k, it.p4.length - 1)], before = k > 0 ? it.p4[k - 1] : null;
     const moved = before == null ? "" : Math.round(now * 100) === Math.round(before * 100) ? " (no change from last label)" : ` (was ${pct(before)} before label ${k})`;
-    const last = k > 0 ? `<div class="small muted" style="margin-top:6px">Label ${k}: ${e.acquired[k - 1].label ? "✓" : "✗"}</div>` : "";
-    $("insp").innerHTML = `${esc(it.text)}<div class="vals"><span style="color:var(--slate)">2PL ${pct(it.p2)}</span><span style="color:var(--red)">4PL CAVIA ${pct(now)}${moved}</span><span>Truth ${t >= .5 ? 1 : 0}</span></div>${last}`;
+    const last = k > 0 ? `<p class="inspect-latest small muted">Label ${k}: ${e.acquired[k - 1].label ? "✓" : "✗"}</p>` : "";
+    $("insp").innerHTML = `${promptPanel(it.text)}<div class="inspect-results" role="group" aria-label="Predictions and outcome">
+      <div class="vals"><span style="color:var(--slate)">2PL ${pct(it.p2)}</span><span style="color:var(--red)">4PL CAVIA ${pct(now)}${moved}</span><span>Truth ${t >= .5 ? 1 : 0}</span></div>
+      ${last}
+    </div>`;
   } else if (k > 0) {
-    const a = e.acquired[k - 1];
-    $("insp").innerHTML = `<b>Label ${k}: ${a.label ? "✓" : "✗"}</b> ${esc(a.text)}`;
+    const a = e.acquired[revealedIndex];
+    $("insp").innerHTML = `${promptPanel(a.text)}<div class="inspect-results">Label ${revealedIndex + 1}: ${a.label ? "✓" : "✗"}</div>`;
   } else {
-    $("insp").innerHTML = `Click a square to see the task.`;
+    $("insp").innerHTML = `<p class="inspect-empty">Click a square to see the task.</p>`;
   }
 }
 
@@ -434,7 +448,12 @@ function start(data) {
   $("jumps").onclick = ev => { const b = ev.target.closest("[data-k]"); if (b) { stopPlay(); setK(+b.dataset.k); } };
   $("chips").onclick = ev => { const b = ev.target.closest("[data-ex]"); if (b) setEx(+b.dataset.ex); };
   for (const g of ["g2", "g4", "gt"]) $(g).onclick = ev => { const c = ev.target.closest(".cell"); if (c) { st.sel = +c.dataset.i === st.sel ? null : +c.dataset.i; render(); } };
-  $("strip").onclick = ev => { const t = ev.target.closest(".tok"); if (!t) return; const i = +t.dataset.t; if (i < st.k) { st.sel = null; const a = ex().acquired[i]; $("insp").innerHTML = `<b>Label ${i + 1}: ${a.label ? "✓" : "✗"}</b> ${esc(a.text)}`; } };
+  $("strip").onclick = ev => {
+    const t = ev.target.closest(".tok");
+    if (!t || +t.dataset.t >= st.k) return;
+    st.sel = null;
+    render(+t.dataset.t);
+  };
   addEventListener("keydown", ev => {
     if (ev.metaKey || ev.ctrlKey || ev.altKey || /INPUT|TEXTAREA/.test(ev.target.tagName)) return;
     const key = ev.key.toLowerCase(), live = st.scene === "live";
