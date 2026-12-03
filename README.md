@@ -8,7 +8,7 @@ has the method, results, limitations and the commands to recreate it; summary ta
 unchanged.
 
 **Approach 3:** [CAVIA_4PL.md](CAVIA_4PL.md) describes the ordered-4PL CAVIA model with test-time
-adaptation, its results and limits, and how to recreate it. [index.html](index.html) is an
+adaptation, its results and limits, and how to recreate it. [demo.html](demo.html) is an
 interactive demo of it that needs no server (GitHub Pages can serve it from the repository root).
 
 ## Layout

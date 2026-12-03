@@ -121,12 +121,12 @@ chose them, or the two comparators.
 
 ### Demo page
 
-[index.html](index.html) replays three held-out pairs label by label, comparing 2PL with this
+[demo.html](demo.html) replays three held-out pairs label by label, comparing 2PL with this
 model. It is built from the checkpoints above without retraining:
 
         python demo/export_demo.py      # replay all LOBO pairs (writes demo/demo_data_all.json, ~100 MB, not in Git)
         python demo/select_demo.py      # pick the three examples (writes demo/demo_data.json and .js)
-        python demo/build_static.py     # inline the data into index.html at the repository root
+        python demo/build_static.py     # inline the data into demo.html at the repository root
 
 ## Limits
 
