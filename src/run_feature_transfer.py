@@ -1,8 +1,4 @@
-"""Full-cohort proposal 2PL ablations (scalar ability) on CUDA, Apple GPU, or CPU.
-
-Fits the four recipes on the fixed item holdout, locks a validation-selected
-recipe before scoring outer items, then fits all four on each benchmark holdout.
-"""
+"""Full-cohort feature ablations on CUDA, Apple GPU, or CPU."""
 
 import os
 
@@ -22,24 +18,36 @@ import subprocess
 import pandas as pd
 import torch
 
+from feature_transfer import (DEFAULT_SETTINGS, RECIPES, evaluate_fold, identity_audit,
+                              load_checkpoint, load_features, run_fold)
 from full_data_training import recorded_split, sha
-from models.proposed_irt import MODEL_VERSIONS
-from proposed_training import (DEFAULT_SETTINGS, EXTRA_RECIPES, RECIPES, evaluate_fold, load_alt_item_vectors,
-                               load_checkpoint, load_proposed_features, run_fold)
-from run_feature_transfer import BASELINE_MANIFEST, ENCODER, RAW, ROOT, STUDY
+from models.feature_irt import MODEL_VERSION
 from runtime import clear_cache, select_device
 
 
-SOURCES = ("run_proposed_irt.py", "proposed_training.py", "models/proposed_irt.py",
-           "feature_transfer.py", "models/feature_irt.py", "full_data_training.py",
-           "holdout_training.py", "models/text_chunking.py", "runtime.py", "run_feature_transfer.py")
+ROOT = Path(__file__).resolve().parents[1]
+STUDY = Path(os.environ.get("PSN_IRT_STUDY", ROOT.parent / "my-approach1/experiments/approach1_matharena_binaryonly_20261020"))
+RAW = Path(os.environ.get("PSN_IRT_RAW_DATA", ROOT.parent / "approach1-starter/data/raw"))
+ENCODER = Path(os.environ.get("PSN_IRT_ENCODER", ROOT.parent / "approach1-starter/resources/text_encoder"))
+BASELINE = ROOT / "results/chunked/experiments/chunked_full_data_mps_20261107_v1"
+BASELINE_MANIFEST = (BASELINE / "manifest.json" if (BASELINE / "manifest.json").is_file()
+                     else ROOT / "reports/feature_transfer_20261107/data_provenance.json")
+SOURCES = ("run_feature_transfer.py", "feature_transfer.py", "models/feature_irt.py",
+           "full_data_training.py", "holdout_training.py", "models/text_chunking.py",
+           "models/Semantic_IRT.py", "runtime.py")
+CODE_DIRS = (ROOT / "src", ROOT / "scripts", *sorted((ROOT / "experiments").glob("*")))
+
+
+def code_path(name):
+    """Where a recorded source file lives now: shared code in src/, entry points in scripts/."""
+    return next((folder / name for folder in CODE_DIRS if (folder / name).is_file()), ROOT / "src" / name)
 
 
 def plot_results(root):
     import matplotlib.pyplot as plt
 
     paths = sorted(root.glob("*/item_holdout/training_history.csv"))
-    fig, axes = plt.subplots(1, len(paths), figsize=(4.2*len(paths), 3.4), squeeze=False)
+    fig, axes = plt.subplots((len(paths)+1)//2, 2, figsize=(13, 3.1*((len(paths)+1)//2)), squeeze=False)
     for ax, path in zip(axes.flat, paths):
         data = pd.read_csv(path)
         for column, label in (("training_row_Brier", "Train (row)"),
@@ -48,16 +56,31 @@ def plot_results(root):
             ax.plot(data.epoch, data[column], label=label)
         ax.set(title=path.parents[1].name, xlabel="Epoch", ylabel="Brier")
         ax.legend(fontsize=7)
+    for ax in axes.flat[len(paths):]:
+        ax.axis("off")
     fig.tight_layout(); fig.savefig(root / "item_learning_curves.png", dpi=140); plt.close(fig)
+    comparison = pd.read_csv(root / "comparison.csv")
+    learned = comparison[comparison.predictor == comparison.recipe]
+    data = learned[learned.experiment == "item_holdout"].pivot(index="recipe", columns="partition", values="equal_pair_Brier")
+    fig, ax = plt.subplots(figsize=(12, 6))
+    data[["validation", "heldout"]].plot.bar(ax=ax)
+    ax.axhline(.25, ls=":", color="black", label="Constant 0.5")
+    ax.set(ylabel="Equal-pair Brier (lower is better)", title="Fixed item holdout — features and training variants")
+    ax.legend(); fig.tight_layout(); fig.savefig(root / "item_comparison.png", dpi=150); plt.close(fig)
+    outer = learned[(learned.partition == "heldout") & (learned.experiment != "item_holdout")]
+    if not outer.empty:
+        fig, ax = plt.subplots(figsize=(11, 6))
+        outer.pivot(index="experiment", columns="recipe", values="equal_pair_Brier").plot.bar(ax=ax)
+        ax.axhline(.25, ls=":", color="black", label="Constant 0.5")
+        ax.set(ylabel="Equal-pair Brier", title="Repeated benchmark holdouts — checkpoints selected internally")
+        ax.legend(); fig.tight_layout(); fig.savefig(root / "benchmark_comparison.png", dpi=150); plt.close(fig)
 
 
-def run_suite(run_name, settings=None, recipe_names=None, device="auto", item_vectors=None, item_dims=None, compress=False):
+def run_suite(run_name, settings=None, recipe_names=None, device="auto"):
     torch.set_num_threads(2)
     device = select_device(device)
     settings = {**DEFAULT_SETTINGS, **(settings or {})}
-    # Default: the four 2PL ablations. --recipes may also name the 4PL variants.
-    recipes = (RECIPES if recipe_names is None else
-               [r for r in RECIPES + EXTRA_RECIPES if r.name in recipe_names])
+    recipes = [r for r in RECIPES if recipe_names is None or r.name in recipe_names]
     if not recipes or (recipe_names and set(recipe_names) != {r.name for r in recipes}):
         raise ValueError("Unknown/empty recipe selection.")
     if Path(run_name).name != run_name:
@@ -67,40 +90,31 @@ def run_suite(run_name, settings=None, recipe_names=None, device="auto", item_ve
             raise FileNotFoundError(f"Required input missing: {path}. See README data setup.")
     root = ROOT / "results/chunked/experiments" / run_name
     root.mkdir(parents=True, exist_ok=False)
-    frame, vectors, audit = load_proposed_features(STUDY, RAW, ENCODER, BASELINE_MANIFEST)
-    vector_source = dict(kind="verified MiniLM chunk cache", dims=384)
-    if item_vectors:
-        # Swap only the item text vectors; cohort, splits and metadata stay verified as above.
-        vectors, meta = load_alt_item_vectors(item_vectors, item_dims, frame)
-        vector_source = dict(kind="alternative encoder cache", path=str(Path(item_vectors).resolve()),
-                             sha256=sha(item_vectors), dims=item_dims, encoder=meta)
+    frame, vectors, audit = load_features(STUDY, RAW, ENCODER, BASELINE_MANIFEST)
     source_hashes = {}
     for name in SOURCES:
         destination = root / "source" / name
         destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(ROOT / name, destination)
+        shutil.copy2(code_path(name), destination)
         source_hashes[name] = sha(destination)
-    manifest = dict(model_version=sorted({MODEL_VERSIONS[r.head] for r in recipes}), started_utc=datetime.now(timezone.utc).isoformat(),
-                    data_audit=audit, source_sha256=source_hashes, item_vectors=vector_source,
+    manifest = dict(model_version=MODEL_VERSION, started_utc=datetime.now(timezone.utc).isoformat(),
+                    data_audit=audit, source_sha256=source_hashes,
                     source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                     settings=settings, recipes=[asdict(r) for r in recipes],
                     packages={p: importlib.metadata.version(p) for p in
-                              ("torch", "pandas", "numpy", "scikit-learn", "sentence-transformers", "transformers")},
+                              ("torch", "pandas", "numpy", "sentence-transformers", "transformers")},
                     baseline_manifest_sha256=sha(BASELINE_MANIFEST),
                     recorded_splits=json.loads((STUDY / "prepared.json").read_text())["splits"],
                     device=device,
-                    model=("Scalar theta. 2PL: sigmoid(a(theta - b)). 4PL: c + (d - c) sigmoid(a(theta - b)), "
-                           "c = 0.3 sigmoid, d = sigmoid (Steven) or c + (1 - c) sigmoid (ordered). "
-                           "a = softplus + 0.1. BCE."),
                     selection="Choose recipe by fixed item internal-validation equal-pair Brier before scoring any outer tests.",
-                    benchmark_policy="All four recipes fitted on every benchmark holdout; checkpoints selected internally.",
-                    limitations="Previously observed outer tests are repeated evaluation sets; not fresh confirmation. No hosted submission.")
+                    benchmark_policy="Evaluate ordered-name control, full metadata and validation-selected recipe; duplicates removed.",
+                    limitations="Previously observed outer tests are repeated evaluation sets; not fresh confirmation. One seed. No hosted submission.")
     (root / "manifest.json").write_text(json.dumps(manifest, indent=2))
-    pd.DataFrame(audit["identity_by_benchmark"]).to_csv(root / "identity_audit.csv", index=False)
+    identity_audit(frame).to_csv(root / "identity_audit.csv", index=False)
     item_split = recorded_split(frame, STUDY, "item")
     for recipe in recipes:
-        run_fold(item_split, vectors, root / recipe.name / "item_holdout", settings, recipe, "item_holdout",
-                 device=device, compress=compress)
+        run_fold(item_split, vectors, root / recipe.name / "item_holdout", settings, recipe, "item_holdout", device=device)
+    # Lock recipe choice BEFORE scoring any outer item responses.
     validation = []
     for recipe in recipes:
         directory = root / recipe.name / "item_holdout"
@@ -115,31 +129,29 @@ def run_suite(run_name, settings=None, recipe_names=None, device="auto", item_ve
     print(f"Validation-selected recipe locked: {selected}", flush=True)
     for recipe in recipes:
         directory = root / recipe.name / "item_holdout"
-        model, subject, tokens, _, checkpoint = load_checkpoint(directory / "best_model.pt", device)
-        evaluate_fold(model, subject, tokens, recipe, item_split, vectors, directory, "item_holdout", checkpoint["best_epoch"], device,
-                      compress)
+        model, encoder, _, checkpoint = load_checkpoint(directory / "best_model.pt", device)
+        evaluate_fold(model, encoder, recipe, item_split, vectors, directory, "item_holdout", checkpoint["best_epoch"], device)
         metadata = json.loads((directory / "settings.json").read_text())
         metadata["outer_scored"] = True
         (directory / "settings.json").write_text(json.dumps(metadata, indent=2))
         del model
         clear_cache(device)
+    benchmark_recipes = [r for r in recipes if r.name in {"ordered_name", "full_metadata", selected}]
     for name in sorted(manifest["recorded_splits"]):
         if not name.startswith("benchmark__"):
             continue
         split = recorded_split(frame, STUDY, name)
-        for recipe in recipes:
-            run_fold(split, vectors, root / recipe.name / name, settings, recipe, name, device=device,
-                     score_outer=True, compress=compress)
+        for recipe in benchmark_recipes:
+            run_fold(split, vectors, root / recipe.name / name, settings, recipe, name, device=device, score_outer=True)
     tables = [pd.read_csv(p) for p in sorted(root.glob("*/*/comparison.csv"))]
     comparison = pd.concat(tables, ignore_index=True)
     comparison.to_csv(root / "comparison.csv", index=False)
     learned = comparison[comparison.predictor == comparison.recipe]
-    outer = learned[(learned.partition == "heldout") & (learned.experiment != "item_holdout")]
-    outer.groupby("recipe")[["equal_pair_Brier", "row_Brier", "within_pair_AUC"]].mean().assign(
-        benchmarks=outer.groupby("recipe").size()).to_csv(root / "benchmark_macro.csv")
+    summary = learned[(learned.partition == "heldout") & (learned.experiment != "item_holdout")].groupby("recipe").equal_pair_Brier.agg(["mean", "count"])
+    summary.to_csv(root / "benchmark_macro.csv")
     plot_results(root)
     for name, expected in source_hashes.items():
-        if sha(ROOT / name) != expected:
+        if sha(code_path(name)) != expected:
             raise RuntimeError(f"Training code changed mid-run: {name}")
     (root / "complete.json").write_text(json.dumps(dict(completed_utc=datetime.now(timezone.utc).isoformat(),
         selected_recipe=selected, trained_folds=len(tables), comparison_sha256=sha(root / "comparison.csv")), indent=2))
@@ -154,10 +166,5 @@ if __name__ == "__main__":
     parser.add_argument("--epochs", type=int, default=100)
     parser.add_argument("--seed", type=int, default=5814)
     parser.add_argument("--device", default="auto", help="auto (default), cpu, cuda, cuda:0, or mps")
-    parser.add_argument("--item-vectors", help="encode_alt_embeddings.py cache (.npz); default: verified MiniLM")
-    parser.add_argument("--item-dims", type=int, default=384, help="Matryoshka dimensions kept from --item-vectors")
-    parser.add_argument("--compress-outputs", action="store_true",
-                        help="write predictions.csv.gz / split.csv.gz (same contents, ~6x less disk)")
     args = parser.parse_args()
-    run_suite(args.run_name, dict(epochs=args.epochs, seed=args.seed), args.recipes, args.device,
-              args.item_vectors, args.item_dims, args.compress_outputs)
+    run_suite(args.run_name, dict(epochs=args.epochs, seed=args.seed), args.recipes, args.device)

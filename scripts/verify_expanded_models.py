@@ -9,6 +9,9 @@ import numpy as np
 import pandas as pd
 import torch
 
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import expanded_data as data
 import expanded_models as models
 from full_data_training import sha

@@ -105,7 +105,8 @@ class ChunkingTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             try:
                 os.chdir(directory)
-                source = Path("samples.json")
+                source = Path("data/samples.json")
+                source.parent.mkdir()
                 source.write_text(json.dumps(baseline))
                 original = source.read_bytes()
                 with patch.object(utils, "get_sbert", return_value=self.encoder):

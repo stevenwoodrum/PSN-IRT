@@ -3,6 +3,9 @@
 import json
 from pathlib import Path
 
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import utils
 
 
@@ -10,7 +13,7 @@ def main():
     output = Path("samples_chunked.json")
     if output.exists():
         raise FileExistsError(f"Refusing to overwrite {output}")
-    samples = json.loads(Path("samples.json").read_text(encoding="utf-8"))
+    samples = json.loads(Path("data/samples.json").read_text(encoding="utf-8"))
     prompts = list(dict.fromkeys(sample["content"] for sample in samples))
     if not prompts or not all(isinstance(prompt, str) for prompt in prompts):
         raise ValueError("Expected a nonempty sample with string content fields.")

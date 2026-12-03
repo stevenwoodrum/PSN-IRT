@@ -14,7 +14,7 @@ pair, then average the pairs equally. Lower is better; always predicting 0.5 sco
 
 **A 2PL item-response model whose subject ability and item parameters are predicted by two
 small neural networks, trained on the expanded data with six changes to the training.**
-In code it is the recipe `2pl_lobo_bc30_sfeat_id5_sqrtw_ema` in `proposed_training.py`.
+In code it is the recipe `2pl_lobo_bc30_sfeat_id5_sqrtw_ema` in `src/proposed_training.py`.
 
 **The model.** P(subject answers item correctly) = σ(a · (θ − b)).
 
@@ -74,7 +74,7 @@ no post-hoc shrinkage.
 
 - **Source:** the three added collections appeared in the shared measurement database after
   the release we had pinned. All three are in the competition's permitted benchmark inventory.
-  Builder: `expanded_data.py`; independent check: `verify_expanded_data.py`; pinned revision
+  Builder: `src/expanded_data.py`; independent check: `scripts/verify_expanded_data.py`; pinned revision
   and the 18 source-file hashes: `reports/data_expansion_20261114/source_scout.json`.
 - **Only binary outcomes are kept;** nothing is rounded. Added rows that overlap any original
   item are removed: exact or whitespace-normalized prompt match, the same repository issue, or
@@ -91,7 +91,7 @@ no post-hoc shrinkage.
 ## Model
 
 P(correct) = σ(a·(θ − b)): one ability θ per subject, and a difficulty b and discrimination
-a > 0 per item (`models/proposed_irt.py`, version `proposed_2pl_scalar_v1`).
+a > 0 per item (`src/models/proposed_irt.py`, version `proposed_2pl_scalar_v1`).
 
 - **Subject network** (one-layer MLP, hidden 64) reads all eight subject fields that
   `predict()` receives: name, provider, reasoning effort, release date, access date, harness,
@@ -108,7 +108,7 @@ a > 0 per item (`models/proposed_irt.py`, version `proposed_2pl_scalar_v1`).
 ## Training recipe
 
 Each ingredient was added in a hill-climb round, kept only if it helped across seeds, and
-switched on through a `Recipe` field in `proposed_training.py`.
+switched on through a `Recipe` field in `src/proposed_training.py`.
 
 | Ingredient | Setting | What it does | Evidence |
 |---|---|---|---|
@@ -166,7 +166,7 @@ has a single subject, so its score measures only the level for one model.
 ## Why not a 4PL head
 
 The 4PL adds a guessing floor c and a ceiling d: P = c + (d − c)·σ(a(θ − b)). We trained this
-exact recipe with each 4PL head, changing nothing else (`run_expanded_ema_4pl.py`, same seeds,
+exact recipe with each 4PL head, changing nothing else (`scripts/run_expanded_ema_4pl.py`, same seeds,
 folds and rows; 54 audited fits). Both heads are worse on every measure in all three seeds:
 
 | Head (three-seed means; paired by seed against the 2PL) | Original items | Original-five LOBO | All-eight LOBO |
@@ -218,27 +218,27 @@ was the best item recipe (six-seed ensemble 0.1426 items / 0.2579 LOBO). With th
   recipes, not EMA.
 - **Three seeds on the expanded data;** paired differences between the top recipes are similar
   in size to the seed spread.
-- **No hosted (Codabench) result.** The submission adapter `model.py` does not yet support
+- **No hosted (Codabench) result.** The submission adapter `src/model.py` does not yet support
   structured subject features, and no all-data submission bundle has been trained.
 - **Test-time adaptation** (using revealed labels at prediction time) was deliberately not used;
   it is the only source of an unseen benchmark's base rate.
 
 ## Reproduce
 
-Run from this folder with the project Python on a Mac GPU (MPS). First set up the original
+Run from the repository root with the project Python on a Mac GPU (MPS). First set up the original
 229,143-row cohort as described in `README.md` (Approach 1 study, raw data and MiniLM encoder).
 The downloaded tables, prepared data and run outputs are local and gitignored.
 
 ```bash
-python download_expansion_sources.py    # the three added benchmarks at the pinned revision, hash-checked
-python expanded_data.py                 # build .local-data/expanded_20261114_v1
-python verify_expanded_data.py          # independent data check (required before training)
-python run_expanded_models.py --run-name expanded_ema --methods 2pl_lobo_bc30_sfeat_id5_sqrtw_ema
-python summarize_best_method.py results/expanded/expanded_ema --out reports/best_method_rerun
+python scripts/download_expansion_sources.py    # the three added benchmarks at the pinned revision, hash-checked
+python src/expanded_data.py                     # build .local-data/expanded_20261114_v1
+python scripts/verify_expanded_data.py          # independent data check (required before training)
+python scripts/run_expanded_models.py --run-name expanded_ema --methods 2pl_lobo_bc30_sfeat_id5_sqrtw_ema
+python scripts/summarize_best_method.py results/expanded/expanded_ema --out reports/best_method_rerun
 ```
 
 Training is three seeds × nine folds = 27 fits, roughly 20 minutes on an Apple-silicon GPU, each fit audited before the next.
 
-`run_expanded_models.py` audits every fit with `verify_expanded_models.py` before the next one:
+`scripts/run_expanded_models.py` audits every fit with `scripts/verify_expanded_models.py` before the next one:
 checkpoint probabilities must reproduce within 1e-6 (observed maximum 3e-8), with exact split
-membership and train-only encoders. Tests: `python -m unittest discover -s tests`.
+membership and train-only encoders. Tests: `python -m unittest discover -s tests -t .`.

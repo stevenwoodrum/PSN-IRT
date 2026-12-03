@@ -13,6 +13,9 @@ import numpy as np
 import pandas as pd
 import torch
 
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from feature_transfer import load_checkpoint, make_tensors, predict
 from full_data_training import sha
 from models.feature_irt import SUBJECT_FIELDS

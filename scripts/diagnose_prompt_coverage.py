@@ -10,6 +10,9 @@ import numpy as np
 import pandas as pd
 from transformers import AutoTokenizer
 
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from full_data_training import sha
 from run_feature_transfer import BASELINE_MANIFEST, ENCODER, STUDY
 

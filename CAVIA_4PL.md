@@ -41,7 +41,7 @@ so no one dimension has an assigned meaning (`a` can be negative).
 
 Networks with hidden size 64 predict these values: ability from subject metadata (such as model name,
 provider and release date), and the item values from `all-MiniLM-L6-v2` prompt embeddings plus item
-features. Data: 329,827 binary responses (`expanded_data.py`).
+features. Data: 329,827 binary responses (`src/expanded_data.py`).
 
 ## Training
 
@@ -94,11 +94,11 @@ cannot express, while on known benchmarks the learned floors and ceilings alread
 
 ## Recreate
 
-[cavia_4pl.py](cavia_4pl.py) trains all 27 networks (nine splits, three seeds), adapts them and
-scores them. It uses [models/cavia_irt.py](models/cavia_irt.py) and the existing data code.
+[src/cavia_4pl.py](src/cavia_4pl.py) trains all 27 networks (nine splits, three seeds), adapts them and
+scores them. It uses [src/models/cavia_irt.py](src/models/cavia_irt.py) and the existing data code.
 
 1. Build the data as in the "Reproduce" section of [HILLCLIMB_METHOD.md](HILLCLIMB_METHOD.md):
-   `download_expansion_sources.py`, `expanded_data.py`, `verify_expanded_data.py`.
+   `scripts/download_expansion_sources.py`, `src/expanded_data.py`, `scripts/verify_expanded_data.py`.
 2. Get the scoring simulator (not part of this repository):
 
         git clone https://github.com/omuili/probityx-aims-2026 .local-data/probityx-2e9679d
@@ -106,7 +106,7 @@ scores them. It uses [models/cavia_irt.py](models/cavia_irt.py) and the existing
 
 3. Run:
 
-        python cavia_4pl.py --run-name cavia_4pl
+        python src/cavia_4pl.py --run-name cavia_4pl
 
 Scores are written to `results/expanded/cavia_4pl/summary.json`. The item-holdout networks train on
 a GPU when one is available; the others train on CPU.
@@ -118,6 +118,15 @@ library versions may give slightly different numbers.
 
 The epochs and adaptation settings are frozen in the script. It does not rerun the searches that
 chose them, or the two comparators.
+
+### Demo page
+
+[index.html](index.html) replays three held-out pairs label by label, comparing 2PL with this
+model. It is built from the checkpoints above without retraining:
+
+        python demo/export_demo.py      # replay all LOBO pairs (writes demo/demo_data_all.json, ~100 MB, not in Git)
+        python demo/select_demo.py      # pick the three examples (writes demo/demo_data.json and .js)
+        python demo/build_static.py     # inline the data into index.html at the repository root
 
 ## Limits
 

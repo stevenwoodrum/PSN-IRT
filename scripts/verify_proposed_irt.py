@@ -13,6 +13,9 @@ import numpy as np
 import pandas as pd
 import torch
 
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from full_data_training import sha
 from models.proposed_irt import A1_SUBJECT_FIELDS, ALL_SUBJECT_FIELDS, CategoricalEncoder, item_feature_tokens
 from proposed_training import (ece, load_alt_item_vectors, load_checkpoint, make_data, metrics, predict,

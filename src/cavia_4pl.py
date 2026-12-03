@@ -20,7 +20,7 @@ from proposed_training import Recipe, fit_encoders, make_data
 from runtime import seed_device, select_device
 
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 FEATURES = Recipe("cavia", fields=ALL_SUBJECT_FIELDS, item_features=True,
                   subject_structured=("date", "name_tokens"))
 PAIR = ["benchmark_id", "subject_id"]

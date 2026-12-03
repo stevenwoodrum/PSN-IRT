@@ -30,10 +30,12 @@ from pathlib import Path
 import json
 import pandas as pd
 from IPython.display import display, Image, Markdown
+import sys
+WORKSPACE = Path.cwd() if (Path.cwd() / 'src').is_dir() else Path.cwd().parent  # repository root
+os.chdir(WORKSPACE)
+sys.path.insert(0, str(WORKSPACE / 'src'))
 from feature_transfer import DEFAULT_SETTINGS, RECIPES
 from run_feature_transfer import run_suite
-WORKSPACE = Path.cwd()
-assert (WORKSPACE / 'feature_transfer.py').is_file(), 'Launch from PSN-IRT.'
 """)
 cell("markdown", """## Training settings
 
@@ -102,4 +104,4 @@ else:
 
 notebook = dict(cells=cells, metadata=dict(kernelspec=dict(display_name="Python 3", language="python", name="python3"),
                                        language_info=dict(name="python", version="3.12")), nbformat=4, nbformat_minor=5)
-Path(__file__).with_name("approach2_feature_transfer.ipynb").write_text(json.dumps(notebook, indent=1)+"\n")
+Path(__file__).resolve().parents[1].joinpath("notebooks", "approach2_feature_transfer.ipynb").write_text(json.dumps(notebook, indent=1)+"\n")

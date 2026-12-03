@@ -14,7 +14,9 @@ from models.Semantic_IRT import Semantic_IRT
 import utils
 
 
-_PROJECT_ROOT = Path(__file__).resolve().parent
+_HERE = Path(__file__).resolve().parent
+# In the submission ZIP, results/ sits next to this file; in the repository it is one level up.
+_PROJECT_ROOT = _HERE if (_HERE / "results").is_dir() else _HERE.parent
 _ALL_DATA_DIR = _PROJECT_ROOT / "results" / "chunked" / "all_data"
 
 

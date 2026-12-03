@@ -16,3 +16,6 @@ HILLCLIMB_HANDOFF.md
 .venv/
 .local-data/
 tmp/
+
+# Local hill-climb experiments (kept out of Git)
+experiments/

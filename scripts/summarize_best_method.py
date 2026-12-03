@@ -18,6 +18,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from expanded_data import ADDED, ORIGINAL
 from full_data_training import sha
 from verify_expanded_models import brier, check_receipt

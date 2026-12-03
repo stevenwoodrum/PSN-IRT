@@ -19,7 +19,8 @@ import pandas as pd
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-sys.path.insert(0, str(ROOT))
+for folder in ("src", "scripts"):
+    sys.path.insert(0, str(ROOT / folder))
 from expanded_data import ADDED, ORIGINAL
 from full_data_training import sha
 from verify_expanded_models import brier, check_receipt

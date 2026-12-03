@@ -17,6 +17,9 @@ import traceback
 
 import torch
 
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import expanded_data as data
 import expanded_models as models
 from full_data_training import sha
@@ -33,8 +36,8 @@ def save_json(path, value):
 
 
 def sources():
-    local = [p for p in ROOT.glob("*.py") if p.is_file()]
-    local += list((ROOT / "models").glob("*.py"))
+    local = [p for folder in ("src", "scripts") for p in (ROOT / folder).glob("*.py") if p.is_file()]
+    local += list((ROOT / "src/models").glob("*.py"))
     external = list(models.A1_SOURCE.glob("*.py"))
     external += [models.A1_SOURCE.parents[2] / "prompt_embedding_cache.py"]
     return sorted(set(local + external))

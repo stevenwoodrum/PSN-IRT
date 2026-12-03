@@ -1,0 +1,447 @@
+<meta charset="utf-8">
+<title>4PL CAVIA Demo</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a five-minute live class demo, projected
+   IDEA the reconstruction grid: each held-out prompt is a pixel, darker = more likely to pass, so the prediction "comes into focus" as labels are revealed
+   PICTURE three grids side by side (2PL frozen, 4PL CAVIA, truth) plus a Brier curve that grows with each label
+   COLOUR white ground, ink #121212, red #e3120b for 4PL CAVIA, slate #2e6f8e for 2PL, pale panels #e3ecf0; night #10191e
+   TYPE Source Serif 4 600 display + Inter
+   LAYOUT sticky scene tabs; live scene = grids (2/3) beside Brier panel (1/3), label strip full width below; phone stacks */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#eef2f4);--muted:light-dark(#56636c,#9db0bb);--rule:light-dark(#d5dee3,#2a3b45);--panel:light-dark(#e3ecf0,#172731);--red:light-dark(#e3120b,#ff5b50);--slate:light-dark(#2e6f8e,#72b6d6);--lo:light-dark(#eef2f4,#1b2b35);--hi:light-dark(#0f2a3a,#e9f3f8)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{background:var(--bg);color:var(--ink)}
+body{font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;margin:0}
+h1,h2,h3{font-family:"Source Serif 4",Georgia,serif;font-weight:600;line-height:1.08;letter-spacing:-.02em;margin:0}
+h1{font-size:clamp(30px,4vw,48px)}
+h2{font-size:clamp(24px,2.6vw,34px)}
+h3{font-size:19px}
+p{margin:0}
+button{font:inherit;color:inherit}
+.gut{padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1320px;margin:0 auto}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:1px solid var(--rule)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:6}
+.bar{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding-block:10px}
+.tab-red{width:14px;height:26px;background:var(--red)}
+.brand{font-weight:600}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav a{padding:8px 12px;border-radius:6px;color:var(--muted);text-decoration:none;font-weight:500}
+nav a[aria-current=page]{background:var(--panel);color:var(--ink)}
+.btn{border:1px solid var(--rule);background:var(--bg);border-radius:6px;padding:9px 14px;min-height:40px;cursor:pointer;font-weight:500;white-space:nowrap}
+.btn:hover{border-color:var(--ink)}
+.btn:focus-visible,nav a:focus-visible,.cell:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn[aria-pressed=true]{background:var(--panel);border-color:var(--ink)}
+.btn:disabled{opacity:.4;cursor:default}
+.scene{padding-block:clamp(20px,3vw,40px)}
+.muted{color:var(--muted)}
+.small{font-size:14px}
+kbd{font:12px/1 Inter,sans-serif;border:1px solid var(--rule);border-bottom-width:2px;border-radius:4px;padding:2px 5px;color:var(--muted)}
+/* Scene 1 */
+.lede{font-size:clamp(17px,1.5vw,20px);max-width:62ch;margin-top:12px}
+.proto{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;margin-top:28px;background:var(--panel);padding:24px;border-radius:10px}
+.pool{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:5px;margin-top:12px}
+.pool i{aspect-ratio:1;border-radius:3px;background:var(--lo);border:1px solid var(--rule);display:grid;place-items:center;font:600 12px/1 Inter,sans-serif}
+.pool i.y{background:var(--hi);border-color:var(--hi);color:var(--bg)}
+.pool i.n{border:2px solid var(--muted)}
+.pool i.q{background:repeating-linear-gradient(45deg,var(--lo) 0 4px,var(--rule) 4px 6px)}
+.models{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;margin-top:28px}
+.model{border-top:4px solid var(--slate);padding-top:14px}
+.model.cavia{border-color:var(--red)}
+.formula{font:500 17px/1.4 "Source Serif 4",Georgia,serif;margin:8px 0}
+.model svg{width:100%;max-width:400px;height:auto;display:block;margin:6px 0 10px}
+.model ul{margin:0;padding-left:18px}
+.model li{margin:4px 0}
+/* Scene 2 */
+.livehead{margin-top:14px}
+#lsub{min-height:3em}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.live{display:grid;grid-template-columns:minmax(0,2.15fr) minmax(0,1fr);gap:28px;margin-top:12px}
+.grids{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.gtitle{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px;border-top:4px solid var(--slate);padding-top:8px}
+.g4 .gtitle{border-color:var(--red)}
+.gt .gtitle{border-color:var(--ink)}
+.gtitle b{font-size:15px}
+.grid{display:grid;gap:3px}
+.cell{aspect-ratio:1;border-radius:3px;border:0;padding:0;cursor:pointer;background:var(--lo);transition:background-color .45s ease}
+.cell.sel{outline:2px solid var(--red);outline-offset:1px}
+.cell.hidden{background:repeating-linear-gradient(45deg,var(--lo) 0 4px,var(--rule) 4px 6px)}
+.ramp{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:14px;color:var(--muted);flex-wrap:wrap}
+.ramp span.r{width:140px;height:10px;border-radius:2px;background:linear-gradient(90deg,var(--lo),var(--hi));border:1px solid var(--rule)}
+.inspect{margin-top:12px;padding:12px 14px;background:var(--panel);border-radius:8px;min-height:74px;font-size:15px}
+.inspect .vals{display:flex;gap:18px;flex-wrap:wrap;margin-top:6px;font-variant-numeric:tabular-nums}
+.side{display:flex;flex-direction:column;gap:14px}
+.scores{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.score{border-top:4px solid var(--slate);padding-top:8px}
+.score.c{border-color:var(--red)}
+.score .n{font:600 clamp(30px,3.4vw,46px)/1 "Source Serif 4",Georgia,serif;font-variant-numeric:tabular-nums;margin-top:4px}
+.score .d{font-size:14px;color:var(--muted);margin-top:4px;min-height:1.5em}
+.fig{position:relative;min-height:230px;flex:1}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:13px Inter,sans-serif;fill:var(--muted);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.step{font-size:18px;margin-top:20px}
+.steprow{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-top:22px;padding-top:16px;border-top:1px solid var(--rule)}
+.steprow .step{margin-top:0}
+.controls .sep{width:1px;height:28px;background:var(--rule);margin:0 4px}
+.kcount{font:600 20px/1 Inter,sans-serif;font-variant-numeric:tabular-nums;margin-right:6px}
+.strip{display:grid;grid-template-columns:repeat(31,minmax(0,1fr));gap:4px;margin-top:10px;max-width:900px}
+.tok{aspect-ratio:1;border-radius:50%;border:1px solid var(--rule);display:grid;place-items:center;font-size:12px;font-weight:600;cursor:pointer;padding:0;background:var(--bg)}
+.tok.y{background:var(--hi);border-color:var(--hi);color:var(--bg)}
+.tok.n{background:var(--lo);border-color:var(--muted);color:var(--ink)}
+.tok.next{border:2px dashed var(--red)}
+.tok.b{box-shadow:0 0 0 2px var(--bg),0 0 0 3px var(--muted)}
+/* Scene 3 */
+.figs{display:flex;gap:28px;flex-wrap:wrap;margin-top:18px}
+.big{font:600 clamp(36px,4.6vw,60px)/1 "Source Serif 4",Georgia,serif;font-variant-numeric:tabular-nums}
+.results{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:36px;margin-top:24px}
+.results .fig{min-height:330px}
+.db{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;gap:8px 14px;align-items:center;margin-top:12px;font-size:15px}
+.db .track{position:relative;height:22px}
+.db .track::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px solid var(--rule)}
+.db .seg{position:absolute;top:50%;height:3px;margin-top:-1px;background:var(--muted)}
+.db .dot{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%}
+.db .v{font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
+.legend{display:flex;gap:16px;font-size:14px;color:var(--muted);margin-top:8px;flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.caveats{margin-top:26px;padding-top:14px;border-top:1px solid var(--rule);font-size:14px;color:var(--muted);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+@media(max-width:1000px){.live,.results{grid-template-columns:minmax(0,1fr)}.side{flex-direction:column}}
+@media(max-width:700px){.proto,.models,.caveats{grid-template-columns:minmax(0,1fr)}.grids{gap:8px}.grid{gap:2px}.strip{grid-template-columns:repeat(16,minmax(0,1fr))}.gtitle b{font-size:13px}.gtitle .muted{display:none}}
+@media(prefers-reduced-motion:reduce){.cell{transition:none}}
+</style>
+
+<header class="gut"><div class="wrap bar">
+  <span class="tab-red" aria-hidden="true"></span>
+  <span class="brand">Ordered 4PL with CAVIA</span>
+  <nav aria-label="Scenes">
+    <a href="#task" data-s="task">1 The task</a>
+    <a href="#live" data-s="live">2 Live demo</a>
+    <a href="#results" data-s="results">3 All benchmarks</a>
+  </nav>
+</div></header>
+
+<main>
+<section class="scene gut" id="s-task" data-scene="task"><div class="wrap">
+  <h1>Which tasks will a model pass on a benchmark it has never seen?</h1>
+  <p class="lede">We predict the chance an AI model passes each task on a benchmark held out of training. Up to 31 outcomes are revealed one at a time, and predictions are scored on the rest.</p>
+  <div class="proto">
+    <div>
+      <h3>Acquisition half</h3>
+      <p class="muted small">Revealed one at a time, up to 31.</p>
+      <div class="pool" id="poolA"></div>
+    </div>
+    <div>
+      <h3>Evaluation half</h3>
+      <p class="muted small">Never revealed. Scored with Brier (lower is better) at 0, 1, 3, 7, 15 and 31 labels.</p>
+      <div class="pool" id="poolE"></div>
+    </div>
+  </div>
+  <div class="models">
+    <div class="model">
+      <h3>2PL (baseline)</h3>
+      <p class="formula">P(pass) = σ(a·(θ − b))</p>
+      <svg viewBox="0 0 320 130" id="c2" role="img" aria-label="2PL response curve from 0 to 1"></svg>
+      <ul class="small">
+        <li>One ability number per model.</li>
+        <li>Curve runs from 0 to 1.</li>
+        <li>Doesn't use revealed outcomes.</li>
+      </ul>
+    </div>
+    <div class="model cavia">
+      <h3>Ordered 4PL with CAVIA (ours)</h3>
+      <p class="formula">P(pass) = c + (d − c)·σ(a·θ − b)</p>
+      <svg viewBox="0 0 320 130" id="c4" role="img" aria-label="4PL response curve between floor c and ceiling d"></svg>
+      <ul class="small">
+        <li>8-dimensional ability, plus a floor c and ceiling d per task.</li>
+        <li>Meta-trained with CAVIA to adapt from a few labels.</li>
+        <li>At test time, 10 gradient steps adjust ability, floor, ceiling and slope. Weights stay frozen.</li>
+      </ul>
+    </div>
+  </div>
+</div></section>
+
+<section class="scene gut" id="s-live" data-scene="live" hidden><div class="wrap">
+  <div class="chips" id="chips" aria-label="Benchmark"></div>
+  <div class="livehead">
+    <div>
+      <h2 id="lh"></h2>
+      <p class="muted" id="lsub"></p>
+    </div>
+  </div>
+  <h3 class="step">1. Revealed outcomes</h3>
+  <div class="strip" id="strip" aria-label="Revealed labels"></div>
+  <div class="controls">
+    <span class="kcount" id="kc"></span>
+    <button class="btn" id="back" title="Previous label (←)">←</button>
+    <button class="btn primary" id="next" title="Reveal next label (→ or space)">Reveal next label →</button>
+    <span class="sep"></span>
+    <span class="small muted">Jump to</span>
+    <span id="jumps" class="chips"></span>
+    <span class="sep"></span>
+    <button class="btn" id="play" aria-pressed="false" title="Auto-reveal (P)">Play</button>
+    <button class="btn" id="reset" title="Back to zero labels (R)">Reset</button>
+  </div>
+  <p class="muted small" style="margin-top:8px">Ringed: scored budgets 1, 3, 7, 15, 31. Click one to read the task.</p>
+  <div class="steprow">
+    <h3 class="step">2. Predictions on the scored tasks</h3>
+  </div>
+  <div class="live">
+    <div>
+      <div class="grids">
+        <div class="g2"><div class="gtitle"><b>2PL</b></div><div class="grid" id="g2"></div></div>
+        <div class="g4"><div class="gtitle"><b>4PL CAVIA</b></div><div class="grid" id="g4"></div></div>
+        <div class="gt"><div class="gtitle"><b>Truth</b></div><div class="grid" id="gt"></div></div>
+      </div>
+      <div class="ramp"><span>0%</span><span class="r"></span><span>100% chance of passing</span><span id="orderNote"></span></div>
+      <div class="inspect" id="insp"></div>
+    </div>
+    <div class="side">
+      <div class="scores">
+        <div class="score"><span class="small">2PL Brier</span><div class="n" id="b2"></div><div class="d">&nbsp;</div></div>
+        <div class="score c"><span class="small">4PL CAVIA Brier</span><div class="n" id="b4"></div><div class="d" id="b4d"></div></div>
+      </div>
+      <div class="fig" id="lc"></div>
+      <p class="muted small">Brier on the scored tasks. Lower is better.</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="scene gut" id="s-results" data-scene="results" hidden><div class="wrap">
+  <h2 id="rh"></h2>
+  <div class="figs" id="rfigs"></div>
+  <div class="results">
+    <div>
+      <h3>Brier by labels revealed</h3>
+      <div class="fig" id="rc"></div>
+    </div>
+    <div>
+      <h3>Brier ALC by benchmark</h3>
+      <div class="legend"><span><i style="background:var(--slate)"></i>2PL</span><span><i style="background:var(--red)"></i>4PL CAVIA</span><span>Lower is better</span></div>
+      <div class="db" id="db"></div>
+    </div>
+  </div>
+  <div class="caveats">
+    <p>Local ProbityX replay, five label draws per pair. Not the official evaluator.</p>
+    <p>Settings were tuned on these folds, so margins are likely optimistic.</p>
+    <p>On new tasks from seen benchmarks, 2PL is slightly better: 0.1231 vs 0.1248 ALC.</p>
+  </div>
+</div></section>
+</main>
+
+
+<script src="demo_data.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const f3 = v => v.toFixed(3), f4 = v => v.toFixed(4);
+const pct = v => Math.round(v * 100) + "%";
+const BUD = [0, 1, 3, 7, 15, 31];
+const xlog = k => Math.log2(k + 1) / 5;
+const st = {scene: "task", ex: 0, k: 0, truth: true, sel: null, play: null};
+let D;
+
+const SCENES = ["task", "live", "results"];
+
+/* ---------- Scene 1 ---------- */
+function drawTask() {
+  const seq = [1, 0, 1, 1, 0, 1, 1];
+  $("poolA").innerHTML = Array.from({length: 36}, (_, i) => i < 7 ? `<i class="${seq[i] ? "y" : "n"}">${seq[i] ? "✓" : "✗"}</i>` : `<i style="opacity:.45"></i>`).join("");
+  $("poolE").innerHTML = Array.from({length: 36}, () => `<i class="q"></i>`).join("");
+  const curve = (c, d) => {
+    let s = "";
+    for (let i = 0; i <= 60; i++) { const x = i / 60, p = c + (d - c) / (1 + Math.exp(-(x - .5) * 12)); s += (i ? "L" : "M") + (20 + x * 280).toFixed(1) + "," + (115 - p * 100).toFixed(1); }
+    return s;
+  };
+  const axes = `<line x1="20" y1="115" x2="300" y2="115" stroke="var(--rule)"/><line x1="20" y1="15" x2="20" y2="115" stroke="var(--rule)"/><text x="24" y="12">P(pass)</text><text x="300" y="128" text-anchor="end">ability θ</text>`;
+  $("c2").innerHTML = axes + `<path d="${curve(0, 1)}" fill="none" stroke="var(--slate)" stroke-width="3"/>`;
+  $("c4").innerHTML = axes + `<line x1="20" x2="300" y1="${115 - 18}" y2="${115 - 18}" stroke="var(--red)" stroke-dasharray="4 4"/><line x1="20" x2="300" y1="${115 - 78}" y2="${115 - 78}" stroke="var(--red)" stroke-dasharray="4 4"/>` +
+    `<path d="${curve(.18, .78)}" fill="none" stroke="var(--red)" stroke-width="3"/><text x="296" y="${115 - 82}" text-anchor="end">ceiling d</text><text x="296" y="${115 - 6}" text-anchor="end">floor c</text>`;
+}
+
+/* ---------- Scene 2 ---------- */
+const ex = () => D.examples[st.ex];
+const truthOf = e => e.outcomes.reduce((a, b) => a + b, 0) / e.outcomes.length;
+const shade = p => `color-mix(in oklab, var(--hi) ${(p * 100).toFixed(1)}%, var(--lo))`;
+let order = [];
+
+function setupExample() {
+  const e = ex();
+  // Passes first, fails second; within each group, the task where 4PL moved furthest toward the truth
+  // between 0 labels and the last label comes first.
+  const towardTruth = it => { const p = it.p4, move = p[p.length - 1] - p[0]; return truthOf(it) >= .5 ? move : -move; };
+  // The showcase task's group goes first (fails first for a "drop" example), so the showcase is square 1.
+  const lead = e.role === "drop" ? 0 : 1, group = it => (truthOf(it) >= .5 ? 1 : 0) === lead ? 0 : 1;
+  order = e.eval.map((it, i) => i).sort((a, b) => group(e.eval[a]) - group(e.eval[b]) || towardTruth(e.eval[b]) - towardTruth(e.eval[a]));
+  $("orderNote").textContent = lead ? "· One square per task. Passes first, then fails." : "· One square per task. Fails first, then passes.";
+  const cols = Math.ceil(Math.sqrt(e.eval.length));
+  for (const g of ["g2", "g4", "gt"]) {
+    $(g).style.gridTemplateColumns = `repeat(${cols},minmax(0,1fr))`;
+    $(g).innerHTML = order.map(i => `<button class="cell" data-i="${i}" aria-label="Prompt ${i + 1}"></button>`).join("");
+  }
+  $("lh").textContent = `${e.name}: ${e.model}`;
+  $("lsub").textContent = `${e.blurb}, not in training. ${e.eval.length} scored tasks. ${e.pick}`;
+  $("chips").innerHTML = D.examples.map((x, i) => `<button class="btn" data-ex="${i}" aria-pressed="${i === st.ex}">${esc(x.chip)}</button>`).join("");
+  $("strip").innerHTML = Array.from({length: 31}, (_, i) => `<button class="tok${BUD.includes(i + 1) ? " b" : ""}" data-t="${i}" aria-label="Label ${i + 1}"></button>`).join("");
+  st.sel = order[0];  // open with the showcase task selected
+  render();
+}
+
+function render() {
+  const e = ex(), k = st.k, n = e.acquired.length;
+  for (const [g, val] of [["g2", it => it.p2], ["g4", it => it.p4[Math.min(k, it.p4.length - 1)]], ["gt", truthOf]]) {
+    for (const c of $(g).children) {
+      const it = e.eval[+c.dataset.i];
+      const hide = g === "gt" && !st.truth;
+      c.classList.toggle("hidden", hide);
+      c.style.backgroundColor = hide ? "" : shade(val(it));
+      c.classList.toggle("sel", st.sel === +c.dataset.i);
+    }
+  }
+  $("b2").textContent = f3(e.brier2);
+  const b4 = e.brier4[Math.min(k, e.brier4.length - 1)];
+  $("b4").textContent = f3(b4);
+  const diff = e.brier2 - b4;
+  $("b4d").textContent = Math.abs(diff) < .0005 ? "\u00a0" : `${diff > 0 ? "−" : "+"}${f3(Math.abs(diff))} vs 2PL`;
+  $("kc").textContent = `${k} of ${n} labels`;
+  $("back").disabled = k === 0; $("next").disabled = k >= n;
+  $("jumps").innerHTML = BUD.map(b => `<button class="btn" data-k="${b}" aria-pressed="${b === k}">${b}</button>`).join("");
+  [...$("strip").children].forEach((t, i) => {
+    const a = e.acquired[i], shown = i < k;
+    t.className = "tok" + (BUD.includes(i + 1) ? " b" : "") + (shown ? (a.label ? " y" : " n") : "") + (i === k ? " next" : "");
+    t.textContent = shown ? (a.label ? "✓" : "✗") : "";
+  });
+  inspect();
+  drawLive();
+}
+
+function inspect() {
+  const e = ex(), k = st.k;
+  if (st.sel != null) {
+    const it = e.eval[st.sel], t = truthOf(it);
+    const now = it.p4[Math.min(k, it.p4.length - 1)], before = k > 0 ? it.p4[k - 1] : null;
+    const moved = before == null ? "" : Math.round(now * 100) === Math.round(before * 100) ? " (no change from last label)" : ` (was ${pct(before)} before label ${k})`;
+    const last = k > 0 ? `<div class="small muted" style="margin-top:6px">Label ${k}: ${e.acquired[k - 1].label ? "✓" : "✗"}</div>` : "";
+    $("insp").innerHTML = `${esc(it.text)}<div class="vals"><span style="color:var(--slate)">2PL ${pct(it.p2)}</span><span style="color:var(--red)">4PL CAVIA ${pct(now)}${moved}</span><span>Truth ${t >= .5 ? 1 : 0}</span></div>${last}`;
+  } else if (k > 0) {
+    const a = e.acquired[k - 1];
+    $("insp").innerHTML = `<b>Label ${k}: ${a.label ? "✓" : "✗"}</b> ${esc(a.text)}`;
+  } else {
+    $("insp").innerHTML = `Click a square to see the task.`;
+  }
+}
+
+/* Right-edge line labels, nudged apart so close lines don't print on top of each other. */
+function endLabels(items, x, gap = 16) {
+  const sorted = items.map(([y, text, colour]) => ({y, text, colour})).sort((a, b) => a.y - b.y);
+  for (let i = 1; i < sorted.length; i++) sorted[i].y = Math.max(sorted[i].y, sorted[i - 1].y + gap);
+  return sorted.map(l => `<text x="${x}" y="${l.y + 4}" style="fill:${l.colour}">${esc(l.text)}</text>`).join("");
+}
+
+function drawLive() {
+  const box = $("lc"), W = box.clientWidth, H = box.clientHeight, e = ex(), k = st.k;
+  if (!W || !H) return;
+  const m = {l: 46, r: 100, t: 14, b: 30};
+  const vals = [...e.brier4, e.brier2];
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = Math.max((hi - lo) * .15, .01); lo = Math.max(0, lo - pad); hi = hi + pad;
+  const X = kk => m.l + xlog(kk) * (W - m.l - m.r), Y = v => m.t + (hi - v) / (hi - lo) * (H - m.t - m.b);
+  const step = (hi - lo) > .12 ? .05 : (hi - lo) > .05 ? .02 : .01;
+  let s = "";
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${v.toFixed(2)}</text>`;
+  const ticks = W < 360 ? [0, 3, 15, 31] : BUD;
+  for (const b of ticks) s += `<text x="${X(b)}" y="${H - 8}" text-anchor="middle">${b}</text>`;
+  s += `<line x1="${X(0)}" x2="${X(31)}" y1="${Y(e.brier2)}" y2="${Y(e.brier2)}" stroke="var(--slate)" stroke-width="3"/>`;
+  s += `<line x1="${X(0)}" x2="${X(31)}" y1="${Y(e.brier4[0])}" y2="${Y(e.brier4[0])}" stroke="var(--red)" stroke-width="2" stroke-dasharray="6 5"/>`;
+  s += endLabels([[Y(e.brier2), "2PL", "var(--slate)"], [Y(e.brier4[0]), "4PL, no TTA", "var(--red)"]], X(31) + 8);
+  const pts = e.brier4.slice(0, k + 1).map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`);
+  s += `<polyline points="${pts.join(" ")}" fill="none" stroke="var(--red)" stroke-width="3" stroke-linejoin="round"/>`;
+  s += `<circle cx="${X(k)}" cy="${Y(e.brier4[k])}" r="5.5" fill="var(--red)"/><text x="${Math.min(X(k) + 10, W - m.r + 8)}" y="${Y(e.brier4[k]) + (e.brier4[k] > e.brier2 ? -10 : 18)}" style="fill:var(--red)">4PL CAVIA</text>`;
+  box.innerHTML = `<svg role="img" aria-label="Brier score by number of revealed labels">${s}</svg>`;
+}
+
+function setK(k) { st.k = Math.max(0, Math.min(ex().acquired.length, k)); render(); }
+function stopPlay() { clearInterval(st.play); st.play = null; $("play").setAttribute("aria-pressed", "false"); $("play").textContent = "Play"; }
+function togglePlay() {
+  if (st.play) return stopPlay();
+  if (st.k >= ex().acquired.length) setK(0);
+  $("play").setAttribute("aria-pressed", "true"); $("play").textContent = "Pause";
+  st.play = setInterval(() => { if (st.k >= ex().acquired.length) return stopPlay(); setK(st.k + 1); }, 650);
+}
+function setEx(i) { stopPlay(); st.ex = (i + D.examples.length) % D.examples.length; st.k = 0; setupExample(); }
+
+/* ---------- Scene 3 ---------- */
+function drawResults() {
+  const a = D.aggregate, gain = (a.alc2 - a.alc4) / a.alc2;
+  $("rh").textContent = `4PL CAVIA lowers Brier ALC by ${Math.round(gain * 100)}% on ${a.pairs} held-out pairs`;
+  $("rfigs").innerHTML = `<div><div class="big" style="color:var(--slate)">${f4(a.alc2)}</div><span class="muted">2PL</span></div><div><div class="big" style="color:var(--red)">${f4(a.alc4)}</div><span class="muted">4PL CAVIA</span></div><div><div class="big">−${f4(a.alc2 - a.alc4)}</div><span class="muted">Difference</span></div>`;
+  const rows = [...a.benchmarks].sort((x, y) => (y.alc2 - y.alc4) - (x.alc2 - x.alc4));
+  const lo = .15, hi = .33, P = v => ((v - lo) / (hi - lo) * 100).toFixed(1) + "%";
+  $("db").innerHTML = rows.map(r => `<span>${esc(r.name)} <span class="muted small">${r.pairs}</span></span><div class="track"><span class="seg" style="left:${P(r.alc4)};width:calc(${P(r.alc2)} - ${P(r.alc4)})"></span><span class="dot" style="left:${P(r.alc2)};background:var(--slate)"></span><span class="dot" style="left:${P(r.alc4)};background:var(--red)"></span></div><span class="v">${f3(r.alc2)} → ${f3(r.alc4)}</span>`).join("");
+  drawCurve();
+}
+function drawCurve() {
+  const box = $("rc"), W = box.clientWidth, H = box.clientHeight, a = D.aggregate;
+  if (!W || !H) return;
+  const m = {l: 46, r: 150, t: 16, b: 34}, lo = .18, hi = .27;
+  const X = k => m.l + xlog(k) * (W - m.l - m.r), Y = v => m.t + (hi - v) / (hi - lo) * (H - m.t - m.b);
+  let s = "";
+  for (let v = lo; v <= hi + 1e-9; v += .02) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${v.toFixed(2)}</text>`;
+  for (const b of a.budgets) s += `<text x="${X(b)}" y="${H - 12}" text-anchor="middle">${b}</text>`;
+  s += `<text x="${W - m.r + 8}" y="${H - 12}">labels</text>`;
+  s += `<line x1="${X(0)}" x2="${X(31)}" y1="${Y(a.alc2)}" y2="${Y(a.alc2)}" stroke="var(--slate)" stroke-width="3"/>`;
+  s += `<line x1="${X(0)}" x2="${X(31)}" y1="${Y(a.curve4[0])}" y2="${Y(a.curve4[0])}" stroke="var(--red)" stroke-width="2" stroke-dasharray="6 5"/>`;
+  s += `<polyline points="${a.budgets.map((b, i) => `${X(b)},${Y(a.curve4[i])}`).join(" ")}" fill="none" stroke="var(--red)" stroke-width="3"/>`;
+  s += a.budgets.map((b, i) => `<circle cx="${X(b)}" cy="${Y(a.curve4[i])}" r="4.5" fill="var(--red)"/>`).join("");
+  s += endLabels([[Y(a.alc2), `2PL ${a.alc2.toFixed(3)}`, "var(--slate)"],
+                  [Y(a.curve4[0]), `4PL, no TTA ${a.curve4[0].toFixed(3)}`, "var(--red)"],
+                  [Y(a.curve4[5]), `4PL CAVIA ${a.curve4[5].toFixed(3)}`, "var(--red)"]], X(31) + 8);
+  box.innerHTML = `<svg role="img" aria-label="Brier by label budget for 2PL and 4PL CAVIA">${s}</svg>`;
+}
+
+/* ---------- Shell ---------- */
+function show(scene) {
+  if (!SCENES.includes(scene)) scene = "task";
+  st.scene = scene;
+  document.querySelectorAll("[data-scene]").forEach(s => s.hidden = s.dataset.scene !== scene);
+  document.querySelectorAll("nav a").forEach(a => a.dataset.s === scene ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  if (scene !== "live") stopPlay();
+  requestAnimationFrame(() => { drawLive(); drawCurve(); });
+}
+
+function start(data) {
+  D = data;
+  drawTask(); setupExample(); drawResults();
+  show(location.hash.slice(1));
+  addEventListener("hashchange", () => show(location.hash.slice(1)));
+  $("next").onclick = () => setK(st.k + 1);
+  $("back").onclick = () => setK(st.k - 1);
+  $("reset").onclick = () => { stopPlay(); setK(0); };
+  $("play").onclick = togglePlay;
+  $("jumps").onclick = ev => { const b = ev.target.closest("[data-k]"); if (b) { stopPlay(); setK(+b.dataset.k); } };
+  $("chips").onclick = ev => { const b = ev.target.closest("[data-ex]"); if (b) setEx(+b.dataset.ex); };
+  for (const g of ["g2", "g4", "gt"]) $(g).onclick = ev => { const c = ev.target.closest(".cell"); if (c) { st.sel = +c.dataset.i === st.sel ? null : +c.dataset.i; render(); } };
+  $("strip").onclick = ev => { const t = ev.target.closest(".tok"); if (!t) return; const i = +t.dataset.t; if (i < st.k) { st.sel = null; const a = ex().acquired[i]; $("insp").innerHTML = `<b>Label ${i + 1}: ${a.label ? "✓" : "✗"}</b> ${esc(a.text)}`; } };
+  addEventListener("keydown", ev => {
+    if (ev.metaKey || ev.ctrlKey || ev.altKey || /INPUT|TEXTAREA/.test(ev.target.tagName)) return;
+    const key = ev.key.toLowerCase(), live = st.scene === "live";
+    if (["1", "2", "3"].includes(key)) location.hash = ["task", "live", "results"][+key - 1];
+    else if (live && (key === "arrowright" || key === " ")) { ev.preventDefault(); stopPlay(); setK(st.k + 1); }
+    else if (live && key === "arrowleft") { ev.preventDefault(); stopPlay(); setK(st.k - 1); }
+    else if (live && key === "p") togglePlay();
+    else if (live && key === "b") setEx(st.ex + 1);
+    else if (live && key === "r") { stopPlay(); setK(0); }
+  });
+  const ro = new ResizeObserver(() => { drawLive(); drawCurve(); });
+  ro.observe($("lc")); ro.observe($("rc"));
+}
+
+if (window.DEMO) start(window.DEMO);
+else fetch("demo_data.json").then(r => r.json()).then(start).catch(() => { $("s-task").insertAdjacentHTML("afterbegin", `<p class="wrap muted">Could not load demo_data.json.</p>`); });
+}
+</script>

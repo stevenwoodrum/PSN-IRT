@@ -8,7 +8,22 @@ has the method, results, limitations and the commands to recreate it; summary ta
 unchanged.
 
 **Approach 3:** [CAVIA_4PL.md](CAVIA_4PL.md) describes the ordered-4PL CAVIA model with test-time
-adaptation, its results and limits, and how to recreate it.
+adaptation, its results and limits, and how to recreate it. [index.html](index.html) is an
+interactive demo of it that needs no server (GitHub Pages can serve it from the repository root).
+
+## Layout
+
+| Folder | Contents |
+|---|---|
+| `src/` | Shared code: models, data loading, training, `cavia_4pl.py`, and the submission files (`model.py`, `utils.py`, `models.txt`, `requirements.txt`) |
+| `scripts/` | Command-line runners, verifiers and summaries |
+| `notebooks/` | Jupyter notebooks; they find the repository root themselves |
+| `demo/` | Sources for the demo page |
+| `data/` | Steven's 1,000-row pilot sample |
+| `reports/`, `results/` | Saved tables and figures; large run outputs stay local |
+| `tests/`, `tools/` | Unit tests and competition tooling |
+
+Run every command from the repository root.
 
 This branch extends Steven's Semantic IRT with chunked text embeddings, the full
 **229,143-response** cohort and grouped item/benchmark holdouts. It contains:
@@ -24,7 +39,7 @@ Use Python 3.12 and run commands from this repository:
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
+python -m pip install -r src/requirements.txt
 ```
 
 Training automatically selects CUDA, Apple GPU, or CPU. Use `--device cpu` or
@@ -53,19 +68,19 @@ caches, audits and recorded splits together. For another location, set
 `PSN_IRT_STUDY`, `PSN_IRT_RAW_DATA`, and `PSN_IRT_ENCODER`. Match the recorded
 [library versions](reports/feature_transfer_20261107/library_versions.json) when
 reusing the frozen cache: its hashes and provenance are checked before training.
-The tracked `samples.json` is Steven's earlier 1,000-row pilot, not the full data.
+The tracked `data/samples.json` is Steven's earlier 1,000-row pilot, not the full data.
 
 The cohort includes four binary benchmarks plus exact 0/1 MathArena outcomes.
 MMDocRAG and 83 fractional MathArena responses are excluded without rounding.
 
 ## Run
 
-- **Original model, full cohort:** open `approach2_full_data_holdouts.ipynb`.
-- **Feature-transfer experiment:** open `approach2_feature_transfer.ipynb`, or run:
+- **Original model, full cohort:** open `notebooks/approach2_full_data_holdouts.ipynb`.
+- **Feature-transfer experiment:** open `notebooks/approach2_feature_transfer.ipynb`, or run:
 
 ```bash
-python run_feature_transfer.py --run-name feature_transfer_v2
-python verify_feature_transfer.py results/chunked/experiments/feature_transfer_v2
+python src/run_feature_transfer.py --run-name feature_transfer_v2
+python scripts/verify_feature_transfer.py results/chunked/experiments/feature_transfer_v2
 ```
 
 - **Proposed 2PL with all metadata:** see [Reproduce](#reproduce) below.
@@ -199,7 +214,7 @@ names; existing run folders are never overwritten.
 
 ```bash
 for seed in 5814 5815 5816; do
-  python run_proposed_irt.py --run-name proposed_2pl_seed$seed --seed $seed
+  python scripts/run_proposed_irt.py --run-name proposed_2pl_seed$seed --seed $seed
 done
 ```
 
@@ -208,7 +223,7 @@ The two 4PL variants are not in the default run. Select them by name; this is 12
 
 ```bash
 for seed in 5814 5815 5816; do
-  python run_proposed_irt.py --run-name proposed_4pl_seed$seed --seed $seed \
+  python scripts/run_proposed_irt.py --run-name proposed_4pl_seed$seed --seed $seed \
     --recipes 4pl_full 4pl_ordered_full
 done
 ```
@@ -218,14 +233,14 @@ membership, reproduces the checkpoint predictions and recomputes the scores:
 
 ```bash
 for seed in 5814 5815 5816; do
-  python verify_proposed_irt.py results/chunked/experiments/proposed_2pl_seed$seed
+  python scripts/verify_proposed_irt.py results/chunked/experiments/proposed_2pl_seed$seed
 done
 ```
 
 Build the comparison tables:
 
 ```bash
-python summarize_proposed_irt.py results/chunked/experiments/proposed_2pl_seed{5814,5815,5816} \
+python scripts/summarize_proposed_irt.py results/chunked/experiments/proposed_2pl_seed{5814,5815,5816} \
   --out reports/proposed_2pl_repro
 ```
 
@@ -237,17 +252,17 @@ Exact scores can vary slightly by device. The recorded fits used Apple GPU (`--d
 
 Code:
 
-- `models/proposed_irt.py`: model and encoders
-- `proposed_training.py`: training and evaluation
-- `run_proposed_irt.py`: runner
-- `verify_proposed_irt.py`: audit
-- `summarize_proposed_irt.py`: tables
+- `src/models/proposed_irt.py`: model and encoders
+- `src/proposed_training.py`: training and evaluation
+- `scripts/run_proposed_irt.py`: runner
+- `scripts/verify_proposed_irt.py`: audit
+- `scripts/summarize_proposed_irt.py`: tables
 - `tests/test_proposed_irt.py`: tests
 
 ## Tests and submission
 
 ```bash
-python -m unittest discover -s tests -v
+python -m unittest discover -s tests -t . -v
 ```
 
 Tests load MiniLM from the model cache, or set `PSN_IRT_TEST_ENCODER` to a local
@@ -255,6 +270,8 @@ model directory. Large checkpoints, response predictions and full data remain
 local. The ordered-4PL model is separately versioned; it does not reinterpret
 old weights. Holdout checkpoints are not production submission bundles.
 
-The legacy sample-based submission path remains `reembed_samples.py` →
-`models/Semantic_IRT.py` → `utils.create_submission_zip()`. It is separate from
-the full-cohort experiments; no new all-data submission bundle has been trained.
+The legacy sample-based submission path remains `scripts/reembed_samples.py` →
+`src/models/Semantic_IRT.py` → `utils.create_submission_zip()`. The submission files
+(`model.py`, `utils.py`, `models.txt`, `requirements.txt`, `models/`) sit together in `src/`,
+so the ZIP keeps them at its root. It is separate from the full-cohort experiments; no new
+all-data submission bundle has been trained.
