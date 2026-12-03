@@ -121,7 +121,7 @@ svg text{font:13px Inter,sans-serif;fill:var(--muted);paint-order:stroke;stroke:
   <nav aria-label="Scenes">
     <a href="#task" data-s="task">1 The task</a>
     <a href="#live" data-s="live">2 Live demo</a>
-    <a href="#results" data-s="results">3 All benchmarks</a>
+    <a href="#results" data-s="results">3 Results</a>
   </nav>
 </div></header>
 
@@ -219,16 +219,18 @@ svg text{font:13px Inter,sans-serif;fill:var(--muted);paint-order:stroke;stroke:
       <h3>Brier by labels revealed</h3>
       <div class="fig" id="rc"></div>
     </div>
+    <!-- presenter comparison -->
     <div>
       <h3>Brier ALC by benchmark</h3>
       <div class="legend"><span><i style="background:var(--slate)"></i>2PL</span><span><i style="background:var(--red)"></i>4PL CAVIA</span><span>Lower is better</span></div>
       <div class="db" id="db"></div>
     </div>
+    <!-- end presenter comparison -->
   </div>
   <div class="caveats">
     <p>Local ProbityX replay, five label draws per pair. Not the official evaluator.</p>
     <p>Settings were tuned on these folds, so margins are likely optimistic.</p>
-    <p>On new tasks from seen benchmarks, 2PL is slightly better: 0.1231 vs 0.1248 ALC.</p>
+    <p class="item-holdout-note">On new tasks from seen benchmarks, 2PL is slightly better: 0.1231 vs 0.1248 ALC.</p>
   </div>
 </div></section>
 </main>
@@ -378,11 +380,17 @@ function setEx(i) { stopPlay(); st.ex = (i + D.examples.length) % D.examples.len
 /* ---------- Scene 3 ---------- */
 function drawResults() {
   const a = D.aggregate, gain = (a.alc2 - a.alc4) / a.alc2;
-  $("rh").textContent = `4PL CAVIA lowers Brier ALC by ${Math.round(gain * 100)}% on ${a.pairs} held-out pairs`;
-  $("rfigs").innerHTML = `<div><div class="big" style="color:var(--slate)">${f4(a.alc2)}</div><span class="muted">2PL</span></div><div><div class="big" style="color:var(--red)">${f4(a.alc4)}</div><span class="muted">4PL CAVIA</span></div><div><div class="big">−${f4(a.alc2 - a.alc4)}</div><span class="muted">Difference</span></div>`;
-  const rows = [...a.benchmarks].sort((x, y) => (y.alc2 - y.alc4) - (x.alc2 - x.alc4));
-  const lo = .15, hi = .33, P = v => ((v - lo) / (hi - lo) * 100).toFixed(1) + "%";
-  $("db").innerHTML = rows.map(r => `<span>${esc(r.name)} <span class="muted small">${r.pairs}</span></span><div class="track"><span class="seg" style="left:${P(r.alc4)};width:calc(${P(r.alc2)} - ${P(r.alc4)})"></span><span class="dot" style="left:${P(r.alc2)};background:var(--slate)"></span><span class="dot" style="left:${P(r.alc4)};background:var(--red)"></span></div><span class="v">${f3(r.alc2)} → ${f3(r.alc4)}</span>`).join("");
+  $("rh").textContent = `4PL CAVIA lowers Brier ALC by ${Math.round(gain * 100)}% across ${a.pairs} pairs on held-out benchmarks`;
+  $("rfigs").innerHTML = `<div><div class="big" style="color:var(--slate)">${f4(a.alc2)}</div><span class="muted">2PL (frozen)</span></div><div><div class="big" style="color:var(--red)">${f4(a.alc4)}</div><span class="muted">4PL CAVIA</span></div><div><div class="big">−${f4(a.alc2 - a.alc4)}</div><span class="muted">Difference</span></div>`;
+  const breakdown = $("db");
+  if (breakdown) {
+    const rows = [...a.benchmarks].sort((x, y) => (y.alc2 - y.alc4) - (x.alc2 - x.alc4));
+    const lo = .15, hi = .33, P = v => ((v - lo) / (hi - lo) * 100).toFixed(1) + "%";
+    breakdown.innerHTML = rows.map(r => `<span>${esc(r.name)} <span class="muted small">${r.pairs}</span></span>
+      <div class="track" aria-hidden="true"><span class="seg" style="left:${P(r.alc4)};width:calc(${P(r.alc2)} - ${P(r.alc4)})"></span>
+      <span class="dot" style="left:${P(r.alc2)};background:var(--slate)"></span><span class="dot" style="left:${P(r.alc4)};background:var(--red)"></span></div>
+      <span class="v">${f3(r.alc2)} → ${f3(r.alc4)}</span>`).join("");
+  }
   drawCurve();
 }
 function drawCurve() {
